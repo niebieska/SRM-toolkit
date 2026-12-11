@@ -10,6 +10,7 @@ export async function request(path, { token, method = 'GET', payload, headers = 
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
     })
