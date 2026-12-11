@@ -14,6 +14,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.ResponseCookie;
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
+import pl.srm.biuroapi.auth.service.AuthOutcome;
 import pl.srm.biuroapi.auth.account.AccountPrincipal;
 import pl.srm.biuroapi.auth.service.AuthService;
 import pl.srm.biuroapi.common.api.ApiError;
@@ -22,13 +29,60 @@ import pl.srm.biuroapi.common.api.ApiError;
 @RequestMapping("/api/auth")
 public class AuthController {
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+    private static final String TRUST_COOKIE = "SRM_BIURO_TRUST";
     private final AuthService authService;
+    private final boolean secureCookies;
 
-    public AuthController(AuthService authService) { this.authService = authService; }
+    public AuthController(AuthService authService,
+            @Value("${biuro.mfa.cookie-secure:true}") boolean secureCookies) {
+        this.authService = authService; this.secureCookies = secureCookies;
+    }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request.username(), request.password());
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest,
+                               HttpServletResponse response) {
+        AuthOutcome outcome = authService.login(request.username(), request.password(), cookie(httpRequest));
+        applyCookie(response, outcome);
+        return outcome.response();
+    }
+
+    @PostMapping("/mfa/setup")
+    public pl.srm.biuroapi.auth.service.MfaService.Setup setup(@Valid @RequestBody MfaChallengeRequest request) {
+        return authService.setupMfa(request.challengeToken());
+    }
+
+    @PostMapping("/mfa/verify")
+    public LoginResponse verify(@Valid @RequestBody MfaChallengeRequest request, HttpServletRequest httpRequest,
+                                HttpServletResponse response) {
+        AuthOutcome outcome = authService.verifyMfa(request.challengeToken(), request.code(), cookie(httpRequest),
+                httpRequest.getHeader("User-Agent"));
+        applyCookie(response, outcome);
+        return outcome.response();
+    }
+
+    @PostMapping("/mfa/recover")
+    public LoginResponse recover(@Valid @RequestBody MfaChallengeRequest request, HttpServletResponse response) {
+        AuthOutcome outcome = authService.recoverMfa(request.challengeToken(), request.recoveryCode());
+        applyCookie(response, outcome);
+        return outcome.response();
+    }
+
+    private String cookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie cookie : cookies) if (TRUST_COOKIE.equals(cookie.getName())) return cookie.getValue();
+        return null;
+    }
+
+    private void applyCookie(HttpServletResponse response, AuthOutcome outcome) {
+        if (outcome.trustedDeviceToken() != null) {
+            response.addHeader("Set-Cookie", ResponseCookie.from(TRUST_COOKIE, outcome.trustedDeviceToken())
+                    .httpOnly(true).secure(secureCookies).sameSite("Strict").path("/api/auth")
+                    .maxAge(Duration.ofDays(7)).build().toString());
+        } else if (outcome.clearTrustedDevice()) {
+            response.addHeader("Set-Cookie", ResponseCookie.from(TRUST_COOKIE, "").httpOnly(true)
+                    .secure(secureCookies).sameSite("Strict").path("/api/auth").maxAge(Duration.ZERO).build().toString());
+        }
     }
 
     @GetMapping("/me")

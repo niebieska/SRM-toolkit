@@ -50,7 +50,7 @@ public class AccountBootstrap implements ApplicationRunner {
                 throw new IllegalArgumentException("Bootstrap display name is required (maximum 150 characters)");
             String id = UUID.randomUUID().toString();
             accounts.create(id, login, displayName.strip(), encoder.encode(password),
-                    Set.of(AccountRole.SYS_ADMIN), clock.instant());
+                    Set.of(AccountRole.SYS_ADMIN), clock.instant(), false);
             accounts.completeSetup();
             audit.record(AccountAudit.Event.BOOTSTRAP_ADMIN, null, id, Map.of("username", login));
             log.info("Initial SYS_ADMIN account created; password change is required. Disable bootstrap configuration.");

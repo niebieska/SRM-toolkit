@@ -22,8 +22,8 @@ class BiuroBaselineMigrationTest {
             var baselineResult = flyway(baselineUrl).migrate();
             var incrementalResult = versionedFlyway(incrementalUrl).migrate();
 
-            assertEquals(1, baselineResult.migrationsExecuted, "A clean database should use only B7");
-            assertEquals(7, incrementalResult.migrationsExecuted, "The reference path should apply V1-V7");
+            assertEquals(2, baselineResult.migrationsExecuted, "A clean database should use B7 and later migrations");
+            assertEquals(8, incrementalResult.migrationsExecuted, "The reference path should apply V1-V8");
             assertEquals(schemaSnapshot(incrementalUrl), schemaSnapshot(baselineUrl));
             assertEquals(0, scalar(baselineUrl, "SELECT COUNT(*) FROM turnus"),
                     "The clean baseline must not import legacy sample Turnusy from V2");

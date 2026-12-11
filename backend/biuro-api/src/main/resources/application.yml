@@ -17,6 +17,9 @@ biuro:
   jwt:
     secret: ${JWT_SECRET}
     expiry-hours: 2
+  mfa:
+    encryption-key: ${BIURO_MFA_ENCRYPTION_KEY:}
+    cookie-secure: ${BIURO_MFA_COOKIE_SECURE:true}
 
 registration:
   api:

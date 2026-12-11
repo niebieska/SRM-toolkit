@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import pl.srm.biuroapi.auth.account.AccountRepository;
 import pl.srm.biuroapi.auth.account.AccountRole;
 import pl.srm.biuroapi.auth.config.JwtConfig;
+import pl.srm.biuroapi.auth.MfaTestTotp;
 import pl.srm.biuroapi.turnus.TurnusTestFixtures;
 
 import java.net.URI;
@@ -18,6 +19,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "registration.api.password=test-service-password", "turnus.lookup.password=test-lookup-password",
         "biuro.cors.allowed-origins=http://localhost:5174,https://biuroreko.scj.pl",
+        "biuro.mfa.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "spring.datasource.url=jdbc:h2:mem:account-auth;MODE=MariaDB;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa", "spring.datasource.password="})
@@ -65,11 +68,16 @@ class AccountAuthenticationTest {
         return request(method, path, token, body, null);
     }
     HttpResponse<String> request(String method, String path, String token, String body, String origin) throws Exception {
+        return request(method, path, token, body, origin, null);
+    }
+    HttpResponse<String> request(String method, String path, String token, String body, String origin,
+                                 String cookie) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + context.getWebServer().getPort() + path))
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
                 .header("Content-Type", "application/json");
         if (token != null) builder.header("Authorization", "Bearer " + token);
         if (origin != null) builder.header("Origin", origin);
+        if (cookie != null) builder.header("Cookie", cookie);
         return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
@@ -102,6 +110,53 @@ class AccountAuthenticationTest {
         var claims = jwt.parseClaims(token);
         assertEquals(7200, (claims.getExpiration().getTime() - claims.getIssuedAt().getTime()) / 1000);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_session", Integer.class));
+    }
+
+    @Test void mfaControllerSetsSecureTrustCookieAndClearsItAfterRecovery() throws Exception {
+        jdbc.update("UPDATE biuro_account SET mfa_enabled = TRUE WHERE id = ?", id);
+        var firstLogin = loginResponse("anna.kowalska", PASSWORD);
+        assertEquals(200, firstLogin.statusCode());
+        String enrollmentChallenge = JsonPath.read(firstLogin.body(), "$.challengeToken");
+        assertEquals(true, JsonPath.read(firstLogin.body(), "$.enrollmentRequired"));
+
+        var setup = request("POST", "/api/auth/mfa/setup", null,
+                "{\"challengeToken\":\"" + enrollmentChallenge + "\"}");
+        assertEquals(200, setup.statusCode(), setup.body());
+        String secret = JsonPath.read(setup.body(), "$.secret");
+
+        var verified = request("POST", "/api/auth/mfa/verify", null,
+                "{\"challengeToken\":\"" + enrollmentChallenge + "\",\"code\":\"" + MfaTestTotp.code(secret, Instant.now()) + "\"}");
+        assertEquals(200, verified.statusCode(), verified.body());
+        String recoveryCode = JsonPath.read(verified.body(), "$.recoveryCode");
+        String setCookie = verified.headers().firstValue("Set-Cookie").orElseThrow();
+        assertTrue(setCookie.startsWith("SRM_BIURO_TRUST="));
+        assertTrue(setCookie.contains("Path=/api/auth"));
+        assertTrue(setCookie.contains("Max-Age=" + Duration.ofDays(7).toSeconds()));
+        assertTrue(setCookie.contains("Secure"));
+        assertTrue(setCookie.contains("HttpOnly"));
+        assertTrue(setCookie.contains("SameSite=Strict"));
+        String trustCookie = setCookie.substring(0, setCookie.indexOf(';'));
+
+        var trustedLogin = request("POST", "/api/auth/login", null,
+                "{\"username\":\"anna.kowalska\",\"password\":\"" + PASSWORD + "\"}", null, trustCookie);
+        assertEquals(200, trustedLogin.statusCode(), trustedLogin.body());
+        assertNotNull(JsonPath.read(trustedLogin.body(), "$.token"));
+        assertNull(JsonPath.read(trustedLogin.body(), "$.challengeToken"));
+
+        var nextLogin = loginResponse("anna.kowalska", PASSWORD);
+        String recoveryChallenge = JsonPath.read(nextLogin.body(), "$.challengeToken");
+        var recovered = request("POST", "/api/auth/mfa/recover", null,
+                "{\"challengeToken\":\"" + recoveryChallenge + "\",\"recoveryCode\":\"" + recoveryCode + "\"}",
+                null, trustCookie);
+        assertEquals(200, recovered.statusCode(), recovered.body());
+        assertEquals(true, JsonPath.read(recovered.body(), "$.enrollmentRequired"));
+        String clearedCookie = recovered.headers().firstValue("Set-Cookie").orElseThrow();
+        assertTrue(clearedCookie.startsWith("SRM_BIURO_TRUST="));
+        assertTrue(clearedCookie.contains("Path=/api/auth"));
+        assertTrue(clearedCookie.contains("Max-Age=0"));
+        assertTrue(clearedCookie.contains("Secure"));
+        assertTrue(clearedCookie.contains("HttpOnly"));
+        assertTrue(clearedCookie.contains("SameSite=Strict"));
     }
 
     @Test void corsAllowsConfiguredLoginOriginAndRejectsUnknownOrigin() throws Exception {

@@ -37,15 +37,16 @@ import java.util.Set;
 public class AccountManagementController {
     public record CreateRequest(@NotBlank @Size(max=64) String username, @NotBlank @Size(max=150) String displayName,
             @NotBlank @Size(min=12, max=72) String password, @NotEmpty Set<@NotNull AccountRole> roles,
-            @NotNull Set<@NotBlank @Size(max=50) String> turnusCodes) {
+            @NotNull Set<@NotBlank @Size(max=50) String> turnusCodes, Boolean mfaEnabled) {
         @Override public String toString() { return "CreateRequest[redacted]"; }
     }
     public record UpdateRequest(@NotNull @PositiveOrZero Long version, @NotBlank @Size(max=150) String displayName,
-            @NotNull Boolean active, @NotEmpty Set<@NotNull AccountRole> roles,
+            @NotNull Boolean active, Boolean mfaEnabled, @NotEmpty Set<@NotNull AccountRole> roles,
             @NotNull Set<@NotBlank @Size(max=50) String> turnusCodes) {}
     public record ResetRequest(@NotNull @PositiveOrZero Long version, @NotBlank @Size(min=12, max=72) String password) {
         @Override public String toString() { return "ResetRequest[redacted]"; }
     }
+    public record ResetMfaRequest(@NotNull @PositiveOrZero Long version) {}
     private static final Logger log = LoggerFactory.getLogger(AccountManagementController.class);
     private final AccountManagementService management;
     private final TurnusListAccess access;
@@ -56,15 +57,19 @@ public class AccountManagementController {
     @GetMapping("/turnus-options") public List<TurnusListAccess.Summary> turnuses() { return access.allSummaries(); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public AccountView create(@AuthenticationPrincipal AccountPrincipal actor, @Valid @RequestBody CreateRequest request) {
-        return management.create(actor, request.username(), request.displayName(), request.password(), request.roles(), request.turnusCodes());
+        return management.create(actor, request.username(), request.displayName(), request.password(), request.roles(), request.turnusCodes(), Boolean.TRUE.equals(request.mfaEnabled()));
     }
     @PatchMapping("/{id}") public AccountView update(@AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String id, @Valid @RequestBody UpdateRequest request) {
-        return management.update(actor, id, request.version(), request.displayName(), request.active(), request.roles(), request.turnusCodes());
+        return management.update(actor, id, request.version(), request.displayName(), request.active(), request.mfaEnabled(), request.roles(), request.turnusCodes());
     }
     @PostMapping("/{id}/password") public AccountView reset(@AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String id, @Valid @RequestBody ResetRequest request) {
         return management.resetPassword(actor, id, request.version(), request.password());
+    }
+    @PostMapping("/{id}/mfa/reset") public AccountView resetMfa(@AuthenticationPrincipal AccountPrincipal actor,
+            @PathVariable String id, @Valid @RequestBody ResetMfaRequest request) {
+        return management.resetMfa(actor, id, request.version());
     }
     @GetMapping("/{id}/audit") public List<AccountAudit.Entry> history(@AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String id, @RequestParam(defaultValue="100") int limit) { return management.history(actor, id, limit); }
