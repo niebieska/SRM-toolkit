@@ -92,10 +92,10 @@ function cancelMfa() {
     <template v-if="!useRecovery">
       <label class="block text-sm">Kod z authenticatora<input v-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="mt-1 w-full rounded border border-slate-300 px-3 py-2" /></label>
       <button :disabled="loading || code.trim().length !== 6" class="w-full rounded bg-slate-800 py-2 text-white disabled:opacity-50">{{ loading ? 'Sprawdzanie…' : enrollmentRequired ? 'Potwierdź i włącz MFA' : 'Potwierdź kod' }}</button>
-      <button v-if="!enrollmentRequired" type="button" class="w-full text-sm underline" @click="useRecovery = true">Użyj jednorazowego PUK</button>
+      <button v-if="!enrollmentRequired" type="button" class="w-full text-sm underline" @click="useRecovery = true">Użyj kodu odzyskiwania</button>
     </template>
     <template v-else>
-      <label class="block text-sm">Jednorazowy PUK<input v-model="recoveryCode" autocomplete="off" required class="mt-1 w-full rounded border border-slate-300 px-3 py-2" /></label>
+      <label class="block text-sm">Jednorazowy kod odzyskiwania<input v-model="recoveryCode" autocomplete="off" required class="mt-1 w-full rounded border border-slate-300 px-3 py-2" /></label>
       <button :disabled="loading || !recoveryCode.trim()" class="w-full rounded bg-slate-800 py-2 text-white disabled:opacity-50">{{ loading ? 'Sprawdzanie…' : 'Odzyskaj dostęp' }}</button>
       <button type="button" class="w-full text-sm underline" @click="useRecovery = false">Wróć do kodu authenticatora</button>
     </template>
