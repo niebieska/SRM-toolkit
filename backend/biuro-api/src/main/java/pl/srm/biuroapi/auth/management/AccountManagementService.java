@@ -13,6 +13,7 @@ import pl.srm.biuroapi.auth.account.AccountPolicy;
 import pl.srm.biuroapi.auth.account.AccountPrincipal;
 import pl.srm.biuroapi.auth.account.AccountRepository;
 import pl.srm.biuroapi.auth.account.AccountRole;
+import pl.srm.biuroapi.auth.service.MfaService;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +28,13 @@ public class AccountManagementService {
     private final AccountAudit audit;
     private final Clock clock;
     private final TransactionTemplate transaction;
+    private final MfaService mfa;
 
     public AccountManagementService(AccountRepository accounts, AccountManagementRepository management,
-            PasswordEncoder encoder, AccountAudit audit, Clock clock, PlatformTransactionManager manager) {
+            PasswordEncoder encoder, AccountAudit audit, Clock clock, PlatformTransactionManager manager,
+            MfaService mfa) {
         this.accounts = accounts; this.management = management; this.encoder = encoder;
-        this.audit = audit; this.clock = clock; this.transaction = new TransactionTemplate(manager);
+        this.audit = audit; this.clock = clock; this.transaction = new TransactionTemplate(manager); this.mfa = mfa;
     }
 
     @Transactional(readOnly = true)
@@ -46,11 +49,12 @@ public class AccountManagementService {
     }
 
     public AccountView create(AccountPrincipal actor, String username, String displayName, String password,
-                              Set<AccountRole> roles, Set<String> codes) {
+                              Set<AccountRole> roles, Set<String> codes, boolean mfaEnabled) {
         String login;
         try { login = AccountPolicy.username(username); }
         catch (IllegalArgumentException ex) { throw invalid("Login musi mieć 3–64 litery ASCII, cyfry lub znaki . _ -."); }
         validate(displayName, roles, codes);
+        if (mfaEnabled) mfa.requireEncryptionKey();
         AccountPolicy.password(password);
         // BCrypt is deliberately outside the administrative lock/transaction.
         String hash = encoder.encode(password);
@@ -59,7 +63,7 @@ public class AccountManagementService {
             AccountPrincipal currentActor = requireAdmin(actor);
             validateTurnuses(codes);
             String id = UUID.randomUUID().toString();
-            try { accounts.create(id, login, displayName.strip(), hash, roles, clock.instant()); }
+            try { accounts.create(id, login, displayName.strip(), hash, roles, clock.instant(), mfaEnabled); }
             catch (DuplicateKeyException ex) { throw new ResponseStatusException(HttpStatus.CONFLICT, "Login jest już używany."); }
             management.replaceAssignments(id, codes);
             var result = management.get(id, false);
@@ -69,7 +73,7 @@ public class AccountManagementService {
     }
 
     public AccountView update(AccountPrincipal actor, String id, long version, String displayName,
-                              boolean active, Set<AccountRole> roles, Set<String> codes) {
+                              boolean active, Boolean mfaEnabled, Set<AccountRole> roles, Set<String> codes) {
         validate(displayName, roles, codes);
         return transaction.execute(status -> {
             management.lockAdministration();
@@ -77,15 +81,47 @@ public class AccountManagementService {
             AccountView before = management.get(id, true);
             checkVersion(before, version);
             validateTurnuses(codes);
+            boolean desiredMfa = mfaEnabled == null ? before.mfaEnabled() : mfaEnabled;
+            if (desiredMfa && !before.mfaEnabled()) mfa.requireEncryptionKey();
+            int trustedDevices = accounts.trustedDeviceCount(id);
             boolean removingActiveAdmin = before.active() && before.roles().contains(AccountRole.SYS_ADMIN)
                     && (!active || !roles.contains(AccountRole.SYS_ADMIN));
             if (removingActiveAdmin && management.activeAdministrators() <= 1)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Nie można wyłączyć ani odebrać roli ostatniemu aktywnemu administratorowi.");
-            management.update(id, displayName.strip(), active, roles, codes);
+            management.update(id, displayName.strip(), active, desiredMfa, roles, codes);
             if (!active) accounts.revokeAllSessions(id);
+            if (before.mfaEnabled() != desiredMfa) {
+                accounts.clearMfaAfterSettingChange(id);
+                audit.record(AccountAudit.Event.MFA_SETTING_CHANGED, currentActor, id, Map.of("enabled", desiredMfa));
+                if (trustedDevices > 0) audit.record(AccountAudit.Event.MFA_TRUST_REVOKED, currentActor, id,
+                        Map.of("count", trustedDevices, "reason", "MFA_SETTING_CHANGED"));
+            }
             var result = management.get(id, false);
             audit.record(AccountAudit.Event.ACCOUNT_UPDATED, currentActor, id, Map.of("before", before, "after", result));
+            return result;
+        });
+    }
+
+    public AccountView update(AccountPrincipal actor, String id, long version, String displayName,
+                              boolean active, Set<AccountRole> roles, Set<String> codes) {
+        return update(actor, id, version, displayName, active, null, roles, codes);
+    }
+
+    public AccountView resetMfa(AccountPrincipal actor, String id, long version) {
+        return transaction.execute(status -> {
+            management.lockAdministration();
+            AccountPrincipal currentActor = requireAdmin(actor);
+            AccountView before = management.get(id, true);
+            checkVersion(before, version);
+            if (!before.mfaEnabled()) throw new ResponseStatusException(HttpStatus.CONFLICT, "MFA nie jest włączone dla tego konta.");
+            mfa.requireEncryptionKey();
+            int trustedDevices = accounts.trustedDeviceCount(id);
+            accounts.resetMfaEnrollment(id);
+            var result = management.get(id, false);
+            audit.record(AccountAudit.Event.MFA_ENROLLMENT_RESET, currentActor, id, Map.of("reason", "ADMIN_RESET"));
+            if (trustedDevices > 0) audit.record(AccountAudit.Event.MFA_TRUST_REVOKED, currentActor, id,
+                    Map.of("count", trustedDevices, "reason", "ADMIN_RESET"));
             return result;
         });
     }
@@ -99,10 +135,14 @@ public class AccountManagementService {
             AccountView before = management.get(id, true);
             checkVersion(before, version);
             management.resetPassword(id, hash);
+            int trustedDevices = accounts.trustedDeviceCount(id);
             accounts.revokeAllSessions(id);
+            accounts.revokeAllTrustedDevices(id);
             var result = management.get(id, false);
             audit.record(AccountAudit.Event.PASSWORD_RESET, currentActor, id,
                     Map.of("previousVersion", before.version(), "version", result.version()));
+            if (trustedDevices > 0) audit.record(AccountAudit.Event.MFA_TRUST_REVOKED, currentActor, id,
+                    Map.of("count", trustedDevices, "reason", "PASSWORD_RESET"));
             return result;
         });
     }

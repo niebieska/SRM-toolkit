@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class AuthService {
@@ -26,14 +27,27 @@ public class AuthService {
     private final Clock clock;
     private final String dummyHash;
     private final AccountAudit audit;
+    private final MfaService mfa;
 
     public AuthService(AccountRepository accounts, PasswordEncoder encoder, AccountSessions sessions, Clock clock, AccountAudit audit) {
         this.accounts = accounts; this.encoder = encoder; this.sessions = sessions; this.clock = clock;
-        this.audit = audit;
+        this.audit = audit; this.mfa = null;
+        this.dummyHash = encoder.encode(UUID.randomUUID().toString());
+    }
+
+    @Autowired
+    public AuthService(AccountRepository accounts, PasswordEncoder encoder, AccountSessions sessions, Clock clock,
+                       AccountAudit audit, MfaService mfa) {
+        this.accounts = accounts; this.encoder = encoder; this.sessions = sessions; this.clock = clock;
+        this.audit = audit; this.mfa = mfa;
         this.dummyHash = encoder.encode(UUID.randomUUID().toString());
     }
 
     public LoginResponse login(String username, String password) {
+        return login(username, password, null).response();
+    }
+
+    public AuthOutcome login(String username, String password, String trustedDeviceToken) {
         Optional<AccountCredentials> stored = accounts.findByUsername(AccountPolicy.normalizeUsername(username));
         String hash = stored.map(AccountCredentials::passwordHash).orElse(dummyHash);
         // BCrypt has a 72-byte limit. Oversized input is rejected without invoking it.
@@ -43,8 +57,15 @@ public class AuthService {
             throw invalidLogin();
         }
         sessions.removeExpired();
-        return sessions.issueVerified(stored.get());
+        return mfa == null ? AuthOutcome.response(sessions.issueVerified(stored.get()))
+                : mfa.afterPassword(stored.get(), trustedDeviceToken);
     }
+
+    public MfaService.Setup setupMfa(String challengeToken) { return mfa.setup(challengeToken); }
+    public AuthOutcome verifyMfa(String challengeToken, String code, String previousDeviceToken, String userAgent) {
+        return mfa.verify(challengeToken, code, previousDeviceToken, userAgent);
+    }
+    public AuthOutcome recoverMfa(String challengeToken, String puk) { return mfa.recover(challengeToken, puk); }
 
     @Transactional(readOnly = true)
     public Optional<AccountPrincipal> authenticate(String accountId, String sessionId) {
@@ -64,7 +85,10 @@ public class AuthService {
         if (encoder.matches(newPassword, stored.passwordHash()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nowe hasło musi różnić się od obecnego.");
         String newHash = encoder.encode(newPassword);
+        int trustedDevices = accounts.trustedDeviceCount(principal.id());
         accounts.changePassword(principal.id(), newHash);
+        if (trustedDevices > 0) audit.record(AccountAudit.Event.MFA_TRUST_REVOKED, principal, principal.id(),
+                Map.of("count", trustedDevices, "reason", "PASSWORD_CHANGED"));
         return sessions.issueAfterPasswordChange(new AccountCredentials(principal.id(), newHash, true));
     }
 
