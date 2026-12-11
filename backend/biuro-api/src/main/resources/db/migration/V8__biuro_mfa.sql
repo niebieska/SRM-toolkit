@@ -1,12 +1,12 @@
 ALTER TABLE biuro_account
-    ADD COLUMN mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD COLUMN mfa_secret_enc TEXT NULL,
-    ADD COLUMN mfa_pending_secret_enc TEXT NULL,
-    ADD COLUMN mfa_last_totp_step BIGINT NOT NULL DEFAULT -1,
-    ADD COLUMN mfa_puk_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL;
+    ADD COLUMN mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE biuro_account ADD COLUMN mfa_secret_enc TEXT NULL;
+ALTER TABLE biuro_account ADD COLUMN mfa_pending_secret_enc TEXT NULL;
+ALTER TABLE biuro_account ADD COLUMN mfa_last_totp_step BIGINT NOT NULL DEFAULT -1;
+ALTER TABLE biuro_account ADD COLUMN mfa_puk_hash CHAR(64) NULL;
 
 CREATE TABLE biuro_mfa_challenge (
-    challenge_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    challenge_hash CHAR(64) PRIMARY KEY,
     account_id VARCHAR(36) NOT NULL,
     expires_at TIMESTAMP(6) NOT NULL,
     failed_attempts INTEGER NOT NULL DEFAULT 0,
@@ -18,7 +18,7 @@ CREATE TABLE biuro_mfa_challenge (
 CREATE TABLE biuro_trusted_device (
     id VARCHAR(36) PRIMARY KEY,
     account_id VARCHAR(36) NOT NULL,
-    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    token_hash CHAR(64) NOT NULL UNIQUE,
     created_at TIMESTAMP(6) NOT NULL,
     expires_at TIMESTAMP(6) NOT NULL,
     last_used_at TIMESTAMP(6) NOT NULL,

@@ -54,6 +54,12 @@ class AccountManagementMigrationTest {
             assertEquals(60, jdbc.queryForObject("SELECT participant_capacity FROM turnus WHERE turnus_code = 'ZAGLE26T1'", Integer.class));
             assertEquals(true, jdbc.queryForObject("SELECT staff_registration_open FROM turnus WHERE turnus_code = 'ZAGLE26T1'", Boolean.class));
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_admin_lock", Integer.class));
+            assertFalse(jdbc.queryForObject("SELECT mfa_enabled FROM biuro_account WHERE id = ?", Boolean.class, account));
+            assertNull(jdbc.queryForObject("SELECT mfa_secret_enc FROM biuro_account WHERE id = ?", String.class, account));
+            assertNull(jdbc.queryForObject("SELECT mfa_pending_secret_enc FROM biuro_account WHERE id = ?", String.class, account));
+            assertEquals(-1L, jdbc.queryForObject("SELECT mfa_last_totp_step FROM biuro_account WHERE id = ?", Long.class, account));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_mfa_challenge", Integer.class));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_trusted_device", Integer.class));
             jdbc.update("INSERT INTO biuro_account_turnus (account_id, turnus_code) VALUES (?, 'ZAGLE26T1')", account);
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_turnus", Integer.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_audit", Integer.class));
