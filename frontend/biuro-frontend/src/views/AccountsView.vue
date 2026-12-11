@@ -6,15 +6,15 @@ import DiscardChangesDialog from '../components/DiscardChangesDialog.vue'
 import { createDiscardConfirmation } from '../utils/discardConfirmation.js'
 import { useAuthStore } from '../stores/auth.js'
 import { fetchProfile } from '../api/authApi.js'
-import { fetchAccounts, fetchAccountTurnuses, createAccount, updateAccount, resetAccountPassword, fetchAccountAudit } from '../api/accountApi.js'
+import { fetchAccounts, fetchAccountTurnuses, createAccount, updateAccount, resetAccountPassword, resetAccountMfa, fetchAccountAudit } from '../api/accountApi.js'
 import { roleLabels, passwordError } from '../utils/accountAccess.js'
-import { eventLabels, auditChanges } from '../utils/accountAudit.js'
+import { eventLabels, auditActor, auditChanges, formatAuditDate } from '../utils/accountAudit.js'
 const auth = useAuthStore(), router = useRouter()
 const accounts = ref([]), turnuses = ref([]), loading = ref(false), busy = ref(false)
 const error = ref(''), success = ref(''), search = ref(''), selected = ref(null), original = ref('')
 const password = ref(''), confirmation = ref(''), resetPassword = ref(''), resetConfirmation = ref('')
 const resetOpen = ref(false), audit = ref([]), auditError = ref(''), auditLoading = ref(false)
-const form = reactive({ username: '', displayName: '', active: true, roles: [], turnusCodes: [], version: 0 })
+const form = reactive({ username: '', displayName: '', active: true, mfaEnabled: false, roles: [], turnusCodes: [], version: 0 })
 const { prompt, confirm, decide } = createDiscardConfirmation()
 let historySequence = 0
 const filtered = computed(() => accounts.value.filter(a => `${a.username} ${a.displayName}`.toLocaleLowerCase('pl').includes(search.value.toLocaleLowerCase('pl'))))
@@ -22,7 +22,8 @@ const dirty = computed(() => selected.value !== null && (JSON.stringify(form) !=
 const isNew = computed(() => selected.value === 'new')
 function apply(account) {
   Object.assign(form, { username: account?.username || '', displayName: account?.displayName || '',
-    active: account?.active ?? true, roles: [...(account?.roles || [])], turnusCodes: [...(account?.turnusCodes || [])], version: account?.version ?? 0 })
+    active: account?.active ?? true, mfaEnabled: account?.mfaEnabled ?? false,
+    roles: [...(account?.roles || [])], turnusCodes: [...(account?.turnusCodes || [])], version: account?.version ?? 0 })
   original.value = JSON.stringify(form)
   password.value = ''; confirmation.value = ''; resetPassword.value = ''; resetConfirmation.value = ''; resetOpen.value = false
 }
@@ -56,8 +57,13 @@ async function load() {
   } catch (e) { error.value = e.message }
   finally { loading.value = false }
 }
-async function refreshOwnProfile(account) {
+async function refreshOwnProfile(account, mfaChanged = false) {
   if (account.username !== auth.user?.username) return
+  if (mfaChanged) {
+    auth.expire(auth.token)
+    await router.replace('/login')
+    return
+  }
   // Reset/disable of the current account revoked this very session.
   if (!account.active || account.passwordChangeRequired) { auth.expire(auth.token); return }
   const token = auth.token, user = await fetchProfile(token)
@@ -79,16 +85,30 @@ async function save() {
     if (error.value) return
   }
   busy.value = true
+  const previousMfaEnabled = isNew.value ? false : form.mfaEnabled
   try {
     const row = isNew.value
-      ? await createAccount(auth.token, { username: form.username, displayName: form.displayName, password: password.value, roles: form.roles, turnusCodes: form.turnusCodes })
-      : await updateAccount(auth.token, selected.value, { version: form.version, displayName: form.displayName, active: form.active, roles: form.roles, turnusCodes: form.turnusCodes })
+      ? await createAccount(auth.token, { username: form.username, displayName: form.displayName, password: password.value, roles: form.roles, turnusCodes: form.turnusCodes, mfaEnabled: form.mfaEnabled })
+      : await updateAccount(auth.token, selected.value, { version: form.version, displayName: form.displayName, active: form.active, mfaEnabled: form.mfaEnabled, roles: form.roles, turnusCodes: form.turnusCodes })
     const index = accounts.value.findIndex(a => a.id === row.id)
     if (index < 0) accounts.value.push(row)
     else accounts.value[index] = row
     selected.value = row.id; apply(row)
     success.value = 'Konto zostało zapisane.'
-    await refreshOwnProfile(row)
+    await refreshOwnProfile(row, previousMfaEnabled !== row.mfaEnabled)
+    if (!auth.expired && auth.isAdmin) await history()
+  } catch (e) { error.value = e.message }
+  finally { busy.value = false }
+}
+async function resetMfa() {
+  if (busy.value || loading.value || !selected.value || isNew.value) return
+  if (!window.confirm('Reset MFA unieważni sesje i zaufane przeglądarki. Użytkownik będzie musiał skonfigurować authenticator ponownie. Kontynuować?')) return
+  error.value = ''; success.value = ''; busy.value = true
+  try {
+    const row = await resetAccountMfa(auth.token, selected.value, form.version)
+    accounts.value = accounts.value.map(item => item.id === row.id ? row : item)
+    apply(row); success.value = 'MFA zresetowane. Użytkownik skonfiguruje authenticator ponownie przy następnym logowaniu.'
+    await refreshOwnProfile(row, row.username === auth.user?.username)
     if (!auth.expired && auth.isAdmin) await history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
@@ -150,6 +170,8 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
             <label class="block text-sm">Login<input v-model="form.username" :disabled="!isNew" autocomplete="off" required minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" class="mt-1 w-full rounded border px-3 py-2 disabled:bg-slate-100" /></label>
             <label class="block text-sm">Nazwa użytkownika<input v-model="form.displayName" required maxlength="150" class="mt-1 w-full rounded border px-3 py-2" /></label>
             <label v-if="!isNew" class="flex items-center gap-2 text-sm"><input v-model="form.active" type="checkbox" />Konto aktywne</label>
+            <label class="flex items-start gap-2 text-sm"><input v-model="form.mfaEnabled" type="checkbox" class="mt-1" /><span><strong>Wymagaj MFA</strong><span class="block text-xs text-slate-600">Przy włączeniu konto zostanie wylogowane. Użytkownik skonfiguruje authenticator przy następnym logowaniu.</span></span></label>
+            <p v-if="!isNew && form.mfaEnabled" class="text-xs text-slate-600">Stan konfiguracji: {{ accounts.find(a => a.id === selected)?.mfaEnrolled ? 'authenticator skonfigurowany' : 'wymagany enrolment' }}.</p>
             <fieldset class="space-y-2 rounded border p-3"><legend class="px-1 text-sm font-semibold">Role</legend>
               <label v-for="(label, role) in roleLabels" :key="role" class="flex items-center gap-2 text-sm"><input v-model="form.roles" :value="role" type="checkbox" />{{ label }}</label>
               <p class="text-xs text-slate-600">Administrator zarządza kontami. Operator ma pełny dostęp do obsługi turnusów i zgłoszeń. Obserwator ma dostęp do przypisanych turnusów i list.</p>
@@ -177,13 +199,18 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
             <button :disabled="busy" class="rounded border border-red-300 px-4 py-2 text-red-800 disabled:opacity-50">{{ busy ? 'Resetowanie…' : 'Zresetuj hasło i zakończ sesje' }}</button>
           </form>
         </section>
+        <section v-if="!isNew && form.mfaEnabled" class="space-y-3 rounded-xl border bg-white p-5">
+          <h3 class="text-lg font-semibold">Uwierzytelnianie MFA</h3>
+          <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Użytkownik skonfiguruje authenticator ponownie.</p>
+          <button type="button" :disabled="busy || loading" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
+        </section>
         <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Historia konta</h3><p class="text-xs text-slate-500">Ostatnie 100 zdarzeń</p>
           <p v-if="auditLoading" role="status">Wczytywanie historii…</p>
           <p v-else-if="auditError" role="alert" class="text-sm text-red-700">{{ auditError }} <button class="underline" @click="history">Spróbuj ponownie</button></p>
           <ul v-else class="max-h-96 space-y-3 overflow-auto text-sm"><li v-for="entry in audit" :key="entry.id" class="border-t pt-3">
             <p class="font-medium">{{ eventLabels[entry.event] || 'Zdarzenie konta' }}</p>
-            <p class="text-xs text-slate-600">{{ new Date(entry.occurredAt).toLocaleString('pl-PL') }} · {{ entry.actorUsername || 'System / próba logowania' }}</p>
+            <p class="text-xs text-slate-600">{{ formatAuditDate(entry.occurredAt) }} · {{ auditActor(entry) }}</p>
             <p v-if="auditChanges(entry)" class="mt-1 break-words text-slate-600">{{ auditChanges(entry) }}</p>
           </li></ul><p v-if="!auditLoading && !auditError && !audit.length" class="text-sm text-slate-600">Brak zdarzeń.</p>
         </section>
