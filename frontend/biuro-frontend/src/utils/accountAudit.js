@@ -4,7 +4,7 @@ export const eventLabels = { BOOTSTRAP_ADMIN: 'Utworzenie pierwszego administrat
   ACCOUNT_UPDATED: 'Zmiana konta', PASSWORD_RESET: 'Reset hasła', PASSWORD_CHANGED: 'Zmiana hasła',
   LOGIN_SUCCEEDED: 'Logowanie', LOGIN_FAILED: 'Nieudane logowanie', LOGOUT: 'Wylogowanie',
   MFA_SETTING_CHANGED: 'Zmiana ustawienia MFA', MFA_ENROLLED: 'Skonfigurowanie MFA',
-  MFA_SUCCEEDED: 'Potwierdzenie MFA', MFA_FAILED: 'Nieudane potwierdzenie MFA', MFA_PUK_USED: 'Użycie kodu PUK',
+  MFA_SUCCEEDED: 'Potwierdzenie MFA', MFA_FAILED: 'Nieudane potwierdzenie MFA', MFA_PUK_USED: 'Użycie kodu odzyskiwania',
   MFA_ENROLLMENT_STARTED: 'Rozpoczęcie konfiguracji MFA', MFA_ENROLLMENT_RESET: 'Reset MFA',
   MFA_DEVICE_TRUSTED: 'Zaufanie przeglądarki', MFA_TRUST_REVOKED: 'Unieważnienie zaufanych przeglądarek' }
 export function formatAuditDate(value) {
@@ -26,18 +26,19 @@ export function auditChanges(entry) {
     const details = entry.details || {}
     if (entry.event === 'MFA_SETTING_CHANGED') return details.enabled ? 'MFA włączone' : 'MFA wyłączone'
     if (entry.event === 'MFA_DEVICE_TRUSTED') {
-      const browser = details.browser ? `Przeglądarka: ${details.browser}. ` : ''
+      const browserLabel = details.browser?.replace(/^Chrome(?= ·|$)/, 'Chromium')
+      const browser = browserLabel ? `Przeglądarka: ${browserLabel}. ` : ''
       const expiresAt = formatAuditDate(details.expiresAt)
       return `${browser}Pominięcie kodu MFA ${expiresAt ? `do ${expiresAt}` : 'przez 7 dni'}.`
     }
     if (entry.event === 'MFA_TRUST_REVOKED') {
       const count = Number(details.count || 0)
       const devices = count === 1 ? 'przeglądarce' : 'przeglądarkach'
-      const reason = ({ MFA_SETTING_CHANGED: 'po zmianie ustawienia MFA', PASSWORD_CHANGED: 'po zmianie hasła', PUK: 'po użyciu PUK', ADMIN_RESET: 'po resecie MFA' })[details.reason]
+      const reason = ({ MFA_SETTING_CHANGED: 'po zmianie ustawienia MFA', PASSWORD_CHANGED: 'po zmianie hasła', PUK: 'po użyciu kodu odzyskiwania', ADMIN_RESET: 'po resecie MFA' })[details.reason]
       return `Unieważniono zaufanie w ${count} ${devices}${reason ? ` ${reason}` : ''}.`
     }
-    if (entry.event === 'MFA_ENROLLMENT_RESET') return details.reason === 'PUK' ? 'Authenticator unieważniony po użyciu kodu PUK.' : 'Wymagane ponowne skonfigurowanie authenticatora.'
-    if (entry.event === 'MFA_FAILED' && details.method === 'PUK') return 'Nieudana próba użycia PUK'
+    if (entry.event === 'MFA_ENROLLMENT_RESET') return details.reason === 'PUK' ? 'Authenticator unieważniony po użyciu kodu odzyskiwania.' : 'Wymagane ponowne skonfigurowanie authenticatora.'
+    if (entry.event === 'MFA_FAILED' && details.method === 'PUK') return 'Nieudana próba użycia kodu odzyskiwania'
     return ''
   }
   const changes = []
