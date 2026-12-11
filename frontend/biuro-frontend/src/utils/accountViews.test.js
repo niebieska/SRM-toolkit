@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth.js'
 import { setupView, settle } from '../testSupport/vueSetup.js'
 import { auditChanges } from './accountAudit.js'
 const originalFetch = globalThis.fetch, originalStorage = globalThis.localStorage, originalWindow = globalThis.window
+const originalQRCode = globalThis.__srmTestQRCode
 const user = { username: 'root', displayName: 'Admin', passwordChangeRequired: false, roles: ['SYS_ADMIN'] }
 const account = { id: 'A1', username: 'viewer', displayName: 'Viewer', active: true, passwordChangeRequired: false, version: 2, roles: ['VIEWER'], turnusCodes: ['T1'] }
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
@@ -14,7 +15,7 @@ beforeEach(() => {
   globalThis.window = { addEventListener() {}, removeEventListener() {} }
   setActivePinia(createPinia()); useAuthStore().login({ token: 'admin-token', user: { ...user, roles: [...user.roles] } })
 })
-afterEach(() => { mounted?.unmount(); mounted = undefined; globalThis.fetch = originalFetch; globalThis.localStorage = originalStorage; globalThis.window = originalWindow })
+afterEach(() => { mounted?.unmount(); mounted = undefined; globalThis.fetch = originalFetch; globalThis.localStorage = originalStorage; globalThis.window = originalWindow; globalThis.__srmTestQRCode = originalQRCode })
 const router = () => ({ replace: async () => {} })
 function baseFetch(url) {
   if (url.endsWith('/turnus-options')) return json([{ turnusCode: 'T1', turnusName: 'Zima' }])
@@ -98,6 +99,27 @@ test('account audit renders allowlisted changes as Polish text', () => {
   assert.match(auditChanges({ details: { before: account, after: { ...account, active: false, roles: ['OPERATOR'], turnusCodes: [] } } }), /Konto wyłączone/)
   assert.match(auditChanges({ details: { before: account, after: { ...account, roles: ['OPERATOR'] } } }), /Operator/)
   assert.equal(auditChanges({ details: { password: 'never display raw details' } }), '')
+})
+
+test('MFA enrollment renders a QR code from the server-provided setup URI', async () => {
+  let generatedUri, generatedOptions
+  globalThis.__srmTestQRCode = {
+    toDataURL: async (uri, options) => {
+      generatedUri = uri; generatedOptions = options
+      return 'data:image/png;base64,qr-test'
+    },
+  }
+  globalThis.fetch = async url => url.endsWith('/login')
+    ? json({ challengeToken: 'challenge-1', enrollmentRequired: true })
+    : json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/SRM%20Biuro:test?secret=JBSWY3DPEHPK3PXP' })
+  mounted = await setupView('SignInForm', router())
+  mounted.view.username = 'operator'; mounted.view.password = 'temporary-password'
+  await mounted.view.submit(); await settle()
+
+  assert.equal(generatedUri, 'otpauth://totp/SRM%20Biuro:test?secret=JBSWY3DPEHPK3PXP')
+  assert.equal(generatedOptions.width, 240)
+  assert.equal(mounted.view.setupQr, 'data:image/png;base64,qr-test')
+  assert.equal(mounted.view.setupQrError, false)
 })
 
 
