@@ -10,11 +10,12 @@ final class ClientBrowser {
         if (userAgent == null || userAgent.isBlank()) return null;
         String ua = userAgent.toLowerCase(Locale.ROOT);
         String browser;
-        if (ua.contains("edg/")) browser = "Microsoft Edge";
+        if (ua.contains("edg/") || ua.contains("edga/") || ua.contains("edgios/")) browser = "Microsoft Edge";
         else if (ua.contains("opr/") || ua.contains("opera")) browser = "Opera";
         else if (ua.contains("samsungbrowser/")) browser = "Samsung Internet";
         else if (ua.contains("firefox/") || ua.contains("fxios/")) browser = "Firefox";
-        else if (ua.contains("crios/") || ua.contains("chrome/")) browser = "Chrome";
+        else if (ua.contains("crios/")) browser = "Chrome";
+        else if (ua.contains("chrome/")) browser = "Chromium";
         else if (ua.contains("safari/")) browser = "Safari";
         else browser = "Inna przeglądarka";
 
