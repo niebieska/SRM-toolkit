@@ -2,23 +2,25 @@
 import { onBeforeUnmount, ref } from 'vue'
 import QRCode from 'qrcode'
 import { loginRequest, setupMfaRequest, verifyMfaRequest, recoverMfaRequest } from '../api/authApi.js'
-const emit = defineEmits(['signed-in'])
+const emit = defineEmits(['signed-in', 'verification-pending'])
 const username = ref(''), password = ref(''), error = ref(''), loading = ref(false)
 const challengeToken = ref(''), enrollmentRequired = ref(false), setupSecret = ref(''), setupUri = ref('')
 const setupQr = ref(''), setupQrError = ref(false)
 const code = ref(''), recoveryCode = ref(''), useRecovery = ref(false)
+const verificationPending = ref(false)
 let attempt = 0
-onBeforeUnmount(() => { attempt++ })
-async function showSetup(setup) {
+onBeforeUnmount(() => { attempt++; emit('verification-pending', false) })
+async function showSetup(setup, currentAttempt) {
+  if (currentAttempt !== attempt) return
   setupSecret.value = setup.secret
   setupUri.value = setup.otpauthUri
   setupQr.value = ''
   setupQrError.value = false
   try {
     const qr = await QRCode.toDataURL(setup.otpauthUri, { errorCorrectionLevel: 'M', margin: 2, width: 240 })
-    if (setupUri.value === setup.otpauthUri) setupQr.value = qr
+    if (currentAttempt === attempt && setupUri.value === setup.otpauthUri) setupQr.value = qr
   } catch {
-    setupQrError.value = true
+    if (currentAttempt === attempt) setupQrError.value = true
   }
 }
 async function submit() {
@@ -38,33 +40,50 @@ async function submit() {
       enrollmentRequired.value = response.enrollmentRequired
       if (enrollmentRequired.value) {
         const setup = await setupMfaRequest(challengeToken.value)
-        await showSetup(setup)
+        if (currentAttempt !== attempt) return
+        await showSetup(setup, currentAttempt)
       }
     } else finish(response)
-  } catch (e) { error.value = e.message }
-  finally { loading.value = false }
+  } catch (e) { if (currentAttempt === attempt) error.value = e.message }
+  finally { if (currentAttempt === attempt) loading.value = false }
 }
 function finish(response) { emit('signed-in', { response, recoveryCode: response.recoveryCode || '' }) }
 async function verify() {
   if (loading.value) return
+  const currentAttempt = attempt
   loading.value = true; error.value = ''
+  verificationPending.value = true
+  emit('verification-pending', true)
   try {
     const response = useRecovery.value
       ? await recoverMfaRequest(challengeToken.value, recoveryCode.value.trim())
       : await verifyMfaRequest(challengeToken.value, code.value.trim())
+    if (currentAttempt !== attempt) return
+    verificationPending.value = false
     challengeToken.value = response.challengeToken || ''
     recoveryCode.value = ''; code.value = ''; useRecovery.value = false
     if (response.challengeToken && response.enrollmentRequired) {
       enrollmentRequired.value = true
       const setup = await setupMfaRequest(challengeToken.value)
-      await showSetup(setup)
+      if (currentAttempt !== attempt) return
+      await showSetup(setup, currentAttempt)
     } else if (response.token) finish(response)
-  } catch (e) { error.value = e.message }
-  finally { loading.value = false }
+  } catch (e) { if (currentAttempt === attempt) error.value = e.message }
+  finally {
+    if (currentAttempt === attempt) {
+      verificationPending.value = false
+      emit('verification-pending', false)
+      loading.value = false
+    }
+  }
 }
 function cancelMfa() {
+  if (verificationPending.value) return
+  attempt++
+  loading.value = false
+  error.value = ''
   challengeToken.value = ''; enrollmentRequired.value = false; setupSecret.value = ''; setupUri.value = ''; setupQr.value = ''
-  code.value = ''; recoveryCode.value = ''; useRecovery.value = false
+  setupQrError.value = false; code.value = ''; recoveryCode.value = ''; useRecovery.value = false
 }
 </script>
 <template>
@@ -100,6 +119,6 @@ function cancelMfa() {
       <button type="button" class="w-full text-sm underline" @click="useRecovery = false">Wróć do kodu authenticatora</button>
     </template>
     <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
-    <button type="button" class="w-full text-sm text-slate-600 underline" @click="cancelMfa">Anuluj i wróć do logowania</button>
+    <button type="button" :disabled="verificationPending" class="w-full text-sm text-slate-600 underline disabled:opacity-50" @click="cancelMfa">Anuluj i wróć do logowania</button>
   </form>
 </template>

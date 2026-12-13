@@ -12,7 +12,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 let mounted
 beforeEach(() => {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
-  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, confirm: () => true }
   setActivePinia(createPinia()); useAuthStore().login({ token: 'admin-token', user: { ...user, roles: [...user.roles] } })
 })
 afterEach(() => { mounted?.unmount(); mounted = undefined; globalThis.fetch = originalFetch; globalThis.localStorage = originalStorage; globalThis.window = originalWindow; globalThis.__srmTestQRCode = originalQRCode })
@@ -120,6 +120,73 @@ test('MFA enrollment renders a QR code from the server-provided setup URI', asyn
   assert.equal(generatedOptions.width, 240)
   assert.equal(mounted.view.setupQr, 'data:image/png;base64,qr-test')
   assert.equal(mounted.view.setupQrError, false)
+})
+
+test('canceling while MFA setup is loading ignores the stale setup response', async () => {
+  let finishSetup
+  globalThis.fetch = async url => url.endsWith('/login')
+    ? json({ challengeToken: 'challenge-1', enrollmentRequired: true })
+    : new Promise(resolve => { finishSetup = resolve })
+  mounted = await setupView('SignInForm', router())
+  const v = mounted.view
+  v.username = 'operator'; v.password = 'temporary-password'
+  const pending = v.submit(); await settle()
+  assert.equal(v.challengeToken, 'challenge-1')
+  v.cancelMfa()
+  finishSetup(json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/test' }))
+  await pending; await settle()
+  assert.equal(v.challengeToken, '')
+  assert.equal(v.setupSecret, '')
+  assert.equal(v.loading, false)
+})
+
+test('MFA cancel does not race a verification request already in flight', async () => {
+  let finishVerify
+  globalThis.fetch = async url => url.endsWith('/login')
+    ? json({ challengeToken: 'challenge-1', enrollmentRequired: false })
+    : new Promise(resolve => { finishVerify = resolve })
+  mounted = await setupView('SignInForm', router())
+  const v = mounted.view
+  v.username = 'operator'; v.password = 'password'
+  await v.submit(); v.code = '123456'
+  const pending = v.verify(); await settle()
+  assert.equal(v.verificationPending, true)
+  v.cancelMfa()
+  assert.equal(v.challengeToken, 'challenge-1')
+  finishVerify(json({ token: 'verified-token', user: user }))
+  await pending
+  assert.equal(v.verificationPending, false)
+})
+
+test('resetting MFA is blocked while account edits are unsaved', async () => {
+  let resetCalls = 0
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/mfa/reset')) { resetCalls++; return json(account) }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.form.displayName = 'Unsaved name'
+  await v.resetMfa()
+  assert.equal(resetCalls, 0)
+  assert.equal(v.form.displayName, 'Unsaved name')
+  assert.match(v.error, /Najpierw zapisz lub odrzuć/)
+})
+
+test('session reauthentication honors the sign-in result and recovery-code handoff', async () => {
+  const auth = useAuthStore(), nav = { replace: async () => {} }
+  auth.expire('admin-token')
+  nav.currentRoute = { value: { path: '/konta', meta: { roles: ['SYS_ADMIN'] } } }
+  mounted = await setupView('App', nav)
+  const v = mounted.view
+  const response = { token: 'reauthenticated-token', user: { ...user } }
+  v.signedIn({ response, recoveryCode: 'one-time-code' })
+  assert.equal(auth.token, null, 'Do not install the new session before the one-time recovery code is acknowledged')
+  assert.equal(v.recoveryCode, 'one-time-code')
+  await v.completeSignIn(v.pendingLogin)
+  assert.equal(auth.token, 'reauthenticated-token')
+  assert.equal(v.recoveryCode, '')
 })
 
 

@@ -102,6 +102,7 @@ async function save() {
 }
 async function resetMfa() {
   if (busy.value || loading.value || !selected.value || isNew.value) return
+  if (dirty.value) { error.value = 'Najpierw zapisz lub odrzuć zmiany konta.'; return }
   if (!window.confirm('Reset MFA unieważni sesje i zaufane przeglądarki. Użytkownik będzie musiał skonfigurować authenticator ponownie. Kontynuować?')) return
   error.value = ''; success.value = ''; busy.value = true
   try {
@@ -202,7 +203,8 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
         <section v-if="!isNew && form.mfaEnabled" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Uwierzytelnianie MFA</h3>
           <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Użytkownik skonfiguruje authenticator ponownie.</p>
-          <button type="button" :disabled="busy || loading" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
+          <button type="button" :disabled="busy || loading || dirty" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
+          <p v-if="dirty" class="text-sm text-amber-800">Zapisz lub odrzuć zmiany konta przed resetem MFA.</p>
         </section>
         <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Historia konta</h3><p class="text-xs text-slate-500">Ostatnie 100 zdarzeń</p>
