@@ -11,12 +11,18 @@ const route = useRoute(), auth = useAuthStore()
 const data = ref(null), error = ref(''), loading = ref(false)
 const search = ref(''), group = ref('')
 const sortKey = ref('lastName'), direction = ref('asc')
+const numberRows = ref(true)
 const selectedView = ref('general')
 const customColumns = ref(listColumns.map(column => column.key))
 const exportFormat = ref('xlsx'), exporting = ref(false), exportError = ref(''), exportSuccess = ref('')
 let exportRequest = 0
 let sequence = 0
 const entries = computed(() => data.value?.entries || [])
+function columnsForGroup(type) {
+  const columns = columnsForList(selectedView.value, customColumns.value, type)
+    .filter(column => auth.isOperator || column.key !== 'remainingToPay')
+  return numberRows.value && columns.length ? [{ key: 'rowNumber', label: 'Lp.' }, ...columns] : columns
+}
 const groups = computed(() => [
   { type: 'PARTICIPANT', label: 'Uczestnicy' }, { type: 'STAFF', label: 'Kadra' },
 ].filter(item => !group.value || item.type === group.value).map(item => ({
@@ -24,8 +30,7 @@ const groups = computed(() => [
   total: entries.value.filter(e => e.person.registrationType === item.type).length,
   rows: filterAndSortList(entries.value, { type: item.type, search: search.value,
     sortKey: sortKey.value, direction: direction.value }),
-  columns: columnsForList(selectedView.value, customColumns.value, item.type)
-    .filter(column => auth.isOperator || column.key !== 'remainingToPay'),
+  columns: columnsForGroup(item.type),
 })))
 const visibleCustomColumnGroups = computed(() => customColumnGroups
   .filter(item => item.key === 'common' || (item.key === 'staff' && group.value !== 'PARTICIPANT'))
@@ -152,6 +157,10 @@ function displayDate(value) {
                 <option value="xlsx">XLSX</option><option value="csv">CSV</option><option value="pdf">PDF</option>
               </select>
             </label>
+            <label class="flex shrink-0 items-center gap-2 text-sm text-slate-700">
+              <input v-model="numberRows" type="checkbox" class="h-4 w-4 accent-slate-800 focus-visible:ring-2 focus-visible:ring-slate-500" />
+              Numeruj osoby
+            </label>
             <button type="button" class="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-slate-500" :disabled="exporting || !exportCount" :aria-busy="exporting" @click="exportList">
               {{ exporting ? 'Przygotowywanie pliku…' : `Eksportuj (${exportCount})` }}
             </button>
@@ -186,8 +195,8 @@ function displayDate(value) {
                   <button type="button" :disabled="exporting" class="rounded font-medium focus-visible:ring-2 focus-visible:ring-slate-500" @click="sort(column.key)">{{ column.label }}<span v-if="sortKey === column.key" aria-hidden="true" class="ml-1">{{ direction === 'asc' ? '↑' : '↓' }}</span></button>
                 </th>
               </tr></thead>
-              <tbody class="divide-y divide-slate-100"><tr v-for="entry in item.rows" :key="entry.person.registrationCode">
-                <td v-for="column in item.columns" :key="column.key" class="px-4 py-2.5 text-slate-700">{{ listValue(entry, column.key) ?? '—' }}</td>
+              <tbody class="divide-y divide-slate-100"><tr v-for="(entry, rowIndex) in item.rows" :key="entry.person.registrationCode">
+                <td v-for="column in item.columns" :key="column.key" class="px-4 py-2.5 text-slate-700">{{ column.key === 'rowNumber' ? rowIndex + 1 : (listValue(entry, column.key) ?? '—') }}</td>
               </tr></tbody>
             </table>
           </div>

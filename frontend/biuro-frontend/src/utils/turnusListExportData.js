@@ -5,7 +5,8 @@ export function createListExport({ turnus, groups, viewKey, viewLabel, generated
     type: group.type,
     label: group.label,
     columns: group.columns.map(column => ({ ...column })),
-    rows: group.rows.map(entry => group.columns.map(column => listValue(entry, column.key) ?? '')),
+    rows: group.rows.map((entry, rowIndex) => group.columns.map(column =>
+      column.key === 'rowNumber' ? rowIndex + 1 : (listValue(entry, column.key) ?? ''))),
   }))
   return {
     turnus: { turnusCode: turnus.turnusCode, turnusName: turnus.turnusName, startDate: turnus.startDate, endDate: turnus.endDate },

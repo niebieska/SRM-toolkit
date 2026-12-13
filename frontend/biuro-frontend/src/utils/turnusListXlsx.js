@@ -7,7 +7,7 @@ export function createWorkbookSheets(model) {
       section.columns.map(column => ({ value: column.label, type: String, fontWeight: 'bold', backgroundColor: '#E2E8F0', wrap: true })),
       ...section.rows.map(row => row.map((value, index) => {
         if (value === '') return null
-        if (section.columns[index].key === 'age') return { value, type: Number }
+        if (['age', 'rowNumber'].includes(section.columns[index].key)) return { value, type: Number }
         return { value: String(value), type: String, format: '@', wrap: true }
       })),
     ],

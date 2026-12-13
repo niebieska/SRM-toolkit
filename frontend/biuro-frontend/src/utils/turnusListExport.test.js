@@ -35,6 +35,30 @@ test('snapshot includes only supplied visible rows and columns and does not chan
   assert.equal(exportFileName({ ...snapshot, generatedAt: '2026-10-15T23:00:00Z' }, 'pdf'), 'listy_T1_insurance_2026-10-16.pdf')
 })
 
+test('numbered export starts at one for each visible group and keeps numbers typed in XLSX', () => {
+  const source = options()
+  const numberColumn = { key: 'rowNumber', label: 'Lp.' }
+  for (const group of source.groups) {
+    group.columns.unshift(numberColumn)
+    group.rows.push({ ...group.rows[0], person: { ...group.rows[0].person, registrationCode: `${group.type}-2` } })
+  }
+
+  const snapshot = createListExport(source)
+
+  assert.deepEqual(snapshot.sections.map(section => section.rows.map(row => row[0])), [[1, 2], [1, 2]])
+  assert.ok(snapshot.sections.every(section => section.columns[0].key === 'rowNumber'))
+  const csv = createCsv(snapshot)
+  assert.ok(csv.startsWith('\uFEFF"Lp.";"Typ osoby";'))
+  assert.ok(csv.includes('"1";"Uczestnik";'))
+  assert.ok(csv.includes('"1";"Kadra";'))
+  const sheets = createWorkbookSheets(snapshot)
+  assert.equal(sheets[0].data[1][0].value, 1)
+  assert.equal(sheets[0].data[1][0].type, Number)
+  const pdf = createPdfDefinition(snapshot)
+  assert.equal(pdf.content[3].table.body[1][0].text, 'Lp.')
+  assert.equal(pdf.content[3].table.body[2][0].text, '1')
+})
+
 test('staff-only selection excludes participants without applicable columns from export count', () => {
   const snapshot = createListExport(options('custom', ['qualifications']))
   assert.equal(snapshot.sections.length, 1)

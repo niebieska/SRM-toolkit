@@ -15,7 +15,7 @@ source = source.replace(/from '([^']+)'/g, (match, path) => {
   return path.startsWith('.') ? `from '${new URL(path.endsWith('.js') ? path : path + '.js', file).href}'` : match
 })
 source = source.replace('__expose();', '').replace('return __returned__',
-  '__expose({ data, error, loading, groups, group, search, sort, sortKey, direction, selectedView, customColumns, selectView, setColumn, clearFilters, load, exportList, exportFormat, exportCount, exporting, exportError, exportSuccess }); return __returned__')
+  '__expose({ data, error, loading, groups, group, search, sort, sortKey, direction, numberRows, selectedView, customColumns, selectView, setColumn, clearFilters, load, exportList, exportFormat, exportCount, exporting, exportError, exportSuccess }); return __returned__')
 const View = (await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default
 View.render = () => null // Setup/watchers are exercised; visual acceptance is separate.
 const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null,
@@ -64,6 +64,24 @@ test('loads with operator credentials; separates groups and filters without addi
     view.clearFilters(); view.group = 'PARTICIPANT'; await settle()
     assert.equal(view.groups.length, 1)
     assert.equal(requests, 1)
+  } finally { app.unmount(); globalThis.fetch = previousFetch }
+})
+
+test('row numbering is enabled by default, appears first, and can be turned off', async () => {
+  const previousFetch = globalThis.fetch
+  globalThis.fetch = async () => response(body('T1'))
+  const { app, view } = mount()
+  try {
+    await settle()
+    assert.equal(view.numberRows, true)
+    assert.deepEqual(view.groups.map(group => group.columns[0]), [
+      { key: 'rowNumber', label: 'Lp.' }, { key: 'rowNumber', label: 'Lp.' },
+    ])
+    view.search = 'Anna'; await settle()
+    assert.equal(view.groups[0].rows.length, 1)
+    assert.equal(view.groups[1].rows.length, 0)
+    view.numberRows = false; await settle()
+    assert.ok(view.groups.every(group => !group.columns.some(column => column.key === 'rowNumber')))
   } finally { app.unmount(); globalThis.fetch = previousFetch }
 })
 
@@ -125,8 +143,8 @@ test('presets and custom columns reuse the loaded people and preserve filters', 
   try {
     await settle()
     view.selectView('insurance'); await settle()
-    assert.deepEqual(view.groups[0].columns.map(column => column.key), ['firstName', 'lastName', 'pesel'])
-    assert.deepEqual(view.groups[1].columns.map(column => column.key), ['firstName', 'lastName', 'pesel'])
+    assert.deepEqual(view.groups[0].columns.map(column => column.key), ['rowNumber', 'firstName', 'lastName', 'pesel'])
+    assert.deepEqual(view.groups[1].columns.map(column => column.key), ['rowNumber', 'firstName', 'lastName', 'pesel'])
     view.selectView('onsite'); view.sort('age'); await settle()
     assert.deepEqual(view.groups[0].rows.map(entry => entry.age), [15, 17])
     assert.equal(view.sortKey, 'age')
@@ -148,7 +166,7 @@ test('presets and custom columns reuse the loaded people and preserve filters', 
     assert.equal(view.groups[0].columns.length, 0)
     assert.equal(view.groups[1].columns.length, 0)
     view.selectView('onsite'); await settle()
-    assert.equal(view.groups[0].columns.length, 7)
+    assert.equal(view.groups[0].columns.length, 8)
     assert.equal(requests, 1)
   } finally { app.unmount(); globalThis.fetch = previousFetch }
 })
