@@ -85,7 +85,9 @@ async function save() {
     if (error.value) return
   }
   busy.value = true
-  const previousMfaEnabled = isNew.value ? false : form.mfaEnabled
+  const previousMfaEnabled = isNew.value
+    ? false
+    : (accounts.value.find(account => account.id === selected.value)?.mfaEnabled ?? false)
   try {
     const row = isNew.value
       ? await createAccount(auth.token, { username: form.username, displayName: form.displayName, password: password.value, roles: form.roles, turnusCodes: form.turnusCodes, mfaEnabled: form.mfaEnabled })

@@ -42,6 +42,30 @@ test('account edit preserves assignments on conflict and reload explicitly disca
   assert.deepEqual(v.form.turnusCodes, ['T1'])
 })
 
+test('changing MFA on the current account ends the revoked session without refreshing its token', async () => {
+  const ownAccount = { ...account, username: 'root', mfaEnabled: false }
+  const navigation = []
+  let profileRequests = 0
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'PATCH') return json({ ...ownAccount, mfaEnabled: true, version: 3 })
+    if (url.endsWith('/api/auth/me')) { profileRequests++; return json(user) }
+    return url.includes('/audit') ? json([])
+      : url.endsWith('/turnus-options') ? json([{ turnusCode: 'T1', turnusName: 'Zima' }])
+        : json([ownAccount])
+  }
+  mounted = await setupView('AccountsView', { replace: async path => navigation.push(path) }); await settle()
+  const v = mounted.view
+  await v.select(ownAccount)
+  v.form.mfaEnabled = true
+  await v.save()
+
+  const auth = useAuthStore()
+  assert.equal(auth.token, null)
+  assert.equal(auth.expired, true)
+  assert.equal(profileRequests, 0, 'Do not call /me with the session revoked by the MFA change')
+  assert.deepEqual(navigation, ['/login'])
+})
+
 test('creation prevents duplicate submits, sends fixed roles and clears temporary password on success', async () => {
   let finish, writes = 0, payload
   globalThis.fetch = async (url, options) => {
