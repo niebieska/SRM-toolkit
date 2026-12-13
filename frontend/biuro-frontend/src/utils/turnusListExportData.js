@@ -1,16 +1,22 @@
-import { listValue } from './turnusLists.js'
+import { genderCounts, listValue } from './turnusLists.js'
 
 export function createListExport({ turnus, groups, viewKey, viewLabel, generatedAt = new Date() }) {
-  const sections = groups.filter(group => group.columns.length).map(group => ({
+  const exportGroups = groups.filter(group => group.columns.length)
+  const sections = exportGroups.map(group => ({
     type: group.type,
     label: group.label,
     columns: group.columns.map(column => ({ ...column })),
     rows: group.rows.map((entry, rowIndex) => group.columns.map(column =>
       column.key === 'rowNumber' ? rowIndex + 1 : (listValue(entry, column.key) ?? ''))),
   }))
+  const participantGroup = exportGroups.find(group => group.type === 'PARTICIPANT')
+  const includesStaff = exportGroups.some(group => group.type === 'STAFF')
+  const genderStatistics = ['onsite', 'general', 'custom'].includes(viewKey) && participantGroup && includesStaff
+    ? { total: participantGroup.rows.length, ...genderCounts(participantGroup.rows) }
+    : null
   return {
     turnus: { turnusCode: turnus.turnusCode, turnusName: turnus.turnusName, startDate: turnus.startDate, endDate: turnus.endDate },
-    viewKey, viewLabel, generatedAt: generatedAt.toISOString(), sections,
+    viewKey, viewLabel, generatedAt: generatedAt.toISOString(), sections, genderStatistics,
     count: sections.reduce((sum, section) => sum + section.rows.length, 0),
   }
 }
@@ -28,6 +34,12 @@ export function formatExportDate(value) {
 
 export function exportSubtitle(model) {
   return `${model.turnus.turnusCode} · ${formatExportDate(model.turnus.startDate)} – ${formatExportDate(model.turnus.endDate)} · Liczba osób: ${model.count}`
+}
+
+export function exportSectionLabel(section, model) {
+  if (section.type !== 'PARTICIPANT' || !model.genderStatistics) return section.label
+  const { total, female, male } = model.genderStatistics
+  return `Uczestnicy: ${total} (Kobiety: ${female}; Mężczyźni: ${male})`
 }
 
 export function exportTimestamp(model) {

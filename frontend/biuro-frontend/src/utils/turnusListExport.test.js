@@ -1,17 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { columnsForList } from './turnusLists.js'
-import { createListExport, exportFileName } from './turnusListExportData.js'
+import { createListExport, exportFileName, exportSectionLabel } from './turnusListExportData.js'
 import { createCsv } from './turnusListCsv.js'
 import { createWorkbookSheets } from './turnusListXlsx.js'
 import { createPdfDefinition, PdfLayoutError } from './turnusListPdf.js'
 import { generateListFile, downloadTurnusList } from './turnusListExport.js'
 
 function options(view = 'general', customColumns = []) {
-  const person = { registrationCode: 'P1', registrationType: 'PARTICIPANT', firstName: 'Łucja', lastName: 'Żółć',
+  const person = { registrationCode: 'P1', registrationType: 'PARTICIPANT', firstName: 'Łucja', lastName: 'Żółć', gender: 'female',
     pesel: '00210112345', personPhone: '001234567', minor: true, guardianPhone: '+48 111 222 333', icePhone: 'wrong-contact',
     address: { street: 'Żółta', houseNumber: '2', postalCode: '00-001', city: 'Łódź' }, health: 'not-for-export' }
-  const staff = { ...person, registrationCode: 'S1', registrationType: 'STAFF', firstName: 'Jan', minor: false, icePhone: '009876543' }
+  const staff = { ...person, registrationCode: 'S1', registrationType: 'STAFF', firstName: 'Jan', gender: 'male', minor: false, icePhone: '009876543' }
   return { turnus: { turnusCode: 'T1', turnusName: 'Żagle — próba', startDate: '2027-01-17', endDate: '2027-01-24' },
     viewKey: view, viewLabel: 'Test listy', generatedAt: new Date('2026-10-15T12:00:00Z'), groups: [
       { type: 'PARTICIPANT', label: 'Uczestnicy', columns: columnsForList(view, customColumns, 'PARTICIPANT'), rows: [{ person, age: 16 }] },
@@ -67,6 +67,18 @@ test('staff-only selection excludes participants without applicable columns from
   const source = options('insurance')
   source.groups = [source.groups[1]]
   assert.equal(createListExport(source).sections[0].label, 'Kadra')
+})
+
+test('gender statistics are included only in supported exports containing participants and staff', () => {
+  const supported = createListExport(options('onsite'))
+  assert.deepEqual(supported.genderStatistics, { total: 1, female: 1, male: 0 })
+  assert.equal(exportSectionLabel(supported.sections[0], supported), 'Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
+  assert.equal(exportSectionLabel(supported.sections[1], supported), 'Kadra')
+  assert.equal(createListExport(options('insurance')).genderStatistics, null)
+  assert.equal(createListExport(options('custom', ['qualifications'])).genderStatistics, null)
+  const participantsOnly = options('general')
+  participantsOnly.groups = [participantsOnly.groups[0]]
+  assert.equal(createListExport(participantsOnly).genderStatistics, null)
 })
 
 test('on-site export includes the formatted payment balance for both groups', () => {
@@ -134,6 +146,13 @@ test('XLSX has separate sheets, frozen headers, typed text identifiers and numer
   const snapshot = createListExport(source), sheets = createWorkbookSheets(snapshot)
   assert.deepEqual(sheets.map(sheet => sheet.sheet), ['Uczestnicy', 'Kadra'])
   assert.equal(sheets[0].stickyRowsCount, 1)
+  const lastNameIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'lastName')
+  const ageColumnIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'age')
+  const addressIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'address')
+  assert.equal(sheets[0].columns[lastNameIndex].width, 22)
+  assert.equal(sheets[0].columns[ageColumnIndex].width, 8)
+  assert.equal(sheets[0].columns[addressIndex].width, 40)
+  assert.equal(sheets[0].data[1][addressIndex].wrap, true)
   for (const key of ['pesel', 'personPhone']) {
     const index = snapshot.sections[0].columns.findIndex(column => column.key === key)
     assert.equal(sheets[0].data[1][index].type, String)
@@ -153,7 +172,11 @@ test('PDF keeps all selected columns, repeated section/column headings and non-s
   assert.equal(pdf.pageOrientation, 'landscape')
   assert.equal(pdf.defaultStyle.font, 'Roboto')
   assert.equal(pdf.content[1].text, 'T1 · 17.01.2027 – 24.01.2027 · Liczba osób: 2')
+  assert.equal(pdf.content[2].table.body[0][0].text, 'Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
   assert.ok(pdf.content.every(item => !JSON.stringify(item).includes('Wygenerowano')))
+  const addressIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'address')
+  assert.ok(pdf.content[2].table.widths[addressIndex] >= 160)
+  assert.equal(pdf.content[2].table.body[2][addressIndex].wordBreak, undefined)
   for (const [index, section] of pdf.content.slice(2).entries()) {
     assert.equal(section.table.headerRows, 2)
     assert.equal(section.table.dontBreakRows, true)

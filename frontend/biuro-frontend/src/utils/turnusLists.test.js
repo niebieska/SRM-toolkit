@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { columnsForList, customColumnGroups, filterAndSortList, listValue, validateTurnusLists } from './turnusLists.js'
+import { columnsForList, customColumnGroups, filterAndSortList, genderCounts, listColumnWidth, listValue, validateTurnusLists } from './turnusLists.js'
 
 const row = (code, type, firstName, lastName, age, role = null) => ({
   person: { registrationCode: code, registrationType: type, firstName, lastName, gender: 'female', role, minor: false },
@@ -101,6 +101,17 @@ test('presets select agreed fields and keep staff role/function in the staff sec
     assert.ok(keys(view, 'STAFF').includes('roleLabel'))
     assert.ok(!keys(view).includes('roleLabel'))
   }
+})
+
+test('screen list columns use readable widths for names, age and address', () => {
+  assert.equal(listColumnWidth('lastName'), '140px')
+  assert.equal(listColumnWidth('firstName'), '120px')
+  assert.equal(listColumnWidth('age'), '48px')
+  assert.equal(listColumnWidth('address'), '320px')
+})
+
+test('gender statistics count known female and male values only', () => {
+  assert.deepEqual(genderCounts([rows[0], { person: { gender: 'male' } }, { person: { gender: null } }]), { female: 1, male: 1 })
 })
 
 test('on-site payment balance is displayed in whole PLN and sorts by numeric value', () => {
