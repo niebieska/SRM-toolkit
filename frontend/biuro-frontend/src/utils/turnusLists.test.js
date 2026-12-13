@@ -88,8 +88,14 @@ test('presets select agreed fields and keep staff role/function in the staff sec
   const keys = (view, type = 'PARTICIPANT') => columnsForList(view, [], type).map(column => column.key)
   assert.deepEqual(keys('insurance'), ['lastName', 'firstName', 'pesel'])
   assert.deepEqual(keys('insurance', 'STAFF'), ['lastName', 'firstName', 'pesel'])
-  assert.deepEqual(keys('onsite'), ['lastName', 'firstName', 'address', 'age', 'personPhone', 'contactPhone', 'remainingToPay'])
+  assert.deepEqual(keys('onsite'), ['lastName', 'firstName', 'age', 'address', 'personPhone', 'contactPhone', 'remainingToPay'])
   assert.deepEqual(keys('onsite', 'STAFF'), ['lastName', 'firstName', 'roleLabel', 'personPhone', 'contactPhone', 'remainingToPay'])
+  for (const view of ['general', 'onsite']) {
+    const columns = keys(view)
+    assert.equal(columns.indexOf('age'), columns.indexOf('firstName') + 1)
+  }
+  const staffGeneralColumns = keys('general', 'STAFF')
+  assert.equal(staffGeneralColumns.indexOf('age'), staffGeneralColumns.indexOf('firstName') + 1)
   assert.ok(!keys('general').includes('gender'))
   for (const view of ['general', 'onsite']) {
     assert.ok(keys(view, 'STAFF').includes('roleLabel'))

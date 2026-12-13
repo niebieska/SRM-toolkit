@@ -2,12 +2,12 @@ const collator = new Intl.Collator('pl', { sensitivity: 'base', numeric: true })
 export const availableListColumns = [
   { key: 'lastName', label: 'Nazwisko' },
   { key: 'firstName', label: 'Imię' },
+  { key: 'age', label: 'Wiek' },
   { key: 'roleLabel', label: 'Rola / funkcja' },
   { key: 'pesel', label: 'PESEL' },
   { key: 'address', label: 'Adres' },
   { key: 'birthDate', label: 'Data urodzenia' },
   { key: 'gender', label: 'Płeć' },
-  { key: 'age', label: 'Wiek' },
   { key: 'personPhone', label: 'Telefon' },
   { key: 'contactPhone', label: 'Telefon rodzica / ICE' },
   { key: 'remainingToPay', label: 'Dopłata' },
@@ -44,13 +44,13 @@ export const customColumnGroups = [
   },
 ]
 
-const generalColumnKeys = ['lastName', 'firstName', 'pesel', 'address', 'age', 'personPhone', 'contactPhone']
+const generalColumnKeys = ['lastName', 'firstName', 'age', 'pesel', 'address', 'personPhone', 'contactPhone']
 export const listColumns = availableListColumns.filter(column => generalColumnKeys.includes(column.key))
 
 export const listViews = [
   { key: 'general', label: 'Ogólny', columns: listColumns.map(column => column.key), sortKey: 'lastName' },
   { key: 'insurance', label: 'Ubezpieczenie', columns: ['lastName', 'firstName', 'pesel'], sortKey: 'lastName' },
-  { key: 'onsite', label: 'Lista na turnus', columns: ['lastName', 'firstName', 'address', 'age', 'personPhone', 'contactPhone', 'remainingToPay'], sortKey: 'lastName' },
+  { key: 'onsite', label: 'Lista na turnus', columns: ['lastName', 'firstName', 'age', 'address', 'personPhone', 'contactPhone', 'remainingToPay'], sortKey: 'lastName' },
   { key: 'custom', label: 'Własny' },
 ]
 
@@ -66,7 +66,8 @@ export function columnsForList(view, customKeys, type) {
   const firstName = columns.findIndex(column => column.key === 'firstName')
   const lastName = columns.findIndex(column => column.key === 'lastName')
   const namesEnd = Math.max(firstName, lastName)
-  const position = namesEnd < 0 ? Math.min(2, columns.length) : namesEnd + 1
+  const ageIndex = columns.findIndex(column => column.key === 'age')
+  const position = ageIndex >= 0 ? ageIndex + 1 : namesEnd < 0 ? Math.min(2, columns.length) : namesEnd + 1
   return [...columns.slice(0, position), { key: 'roleLabel', label: 'Rola / funkcja' }, ...columns.slice(position)]
 }
 
