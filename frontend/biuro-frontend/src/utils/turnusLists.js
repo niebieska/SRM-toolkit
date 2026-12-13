@@ -1,7 +1,7 @@
 const collator = new Intl.Collator('pl', { sensitivity: 'base', numeric: true })
 export const availableListColumns = [
-  { key: 'firstName', label: 'Imię' },
   { key: 'lastName', label: 'Nazwisko' },
+  { key: 'firstName', label: 'Imię' },
   { key: 'roleLabel', label: 'Rola / funkcja' },
   { key: 'pesel', label: 'PESEL' },
   { key: 'address', label: 'Adres' },
@@ -44,13 +44,13 @@ export const customColumnGroups = [
   },
 ]
 
-const generalColumnKeys = ['firstName', 'lastName', 'pesel', 'address', 'age', 'personPhone', 'contactPhone']
+const generalColumnKeys = ['lastName', 'firstName', 'pesel', 'address', 'age', 'personPhone', 'contactPhone']
 export const listColumns = availableListColumns.filter(column => generalColumnKeys.includes(column.key))
 
 export const listViews = [
   { key: 'general', label: 'Ogólny', columns: listColumns.map(column => column.key), sortKey: 'lastName' },
-  { key: 'insurance', label: 'Ubezpieczenie', columns: ['firstName', 'lastName', 'pesel'], sortKey: 'lastName' },
-  { key: 'onsite', label: 'Lista na turnus', columns: ['firstName', 'lastName', 'address', 'age', 'personPhone', 'contactPhone', 'remainingToPay'], sortKey: 'lastName' },
+  { key: 'insurance', label: 'Ubezpieczenie', columns: ['lastName', 'firstName', 'pesel'], sortKey: 'lastName' },
+  { key: 'onsite', label: 'Lista na turnus', columns: ['lastName', 'firstName', 'address', 'age', 'personPhone', 'contactPhone', 'remainingToPay'], sortKey: 'lastName' },
   { key: 'custom', label: 'Własny' },
 ]
 
@@ -63,8 +63,10 @@ export function columnsForList(view, customKeys, type) {
     return selected.includes(column.key)
   })
   if (type !== 'STAFF' || !columns.length || definition.key === 'insurance' || definition.key === 'custom') return columns
-  const surname = columns.findIndex(column => column.key === 'lastName')
-  const position = surname < 0 ? Math.min(2, columns.length) : surname + 1
+  const firstName = columns.findIndex(column => column.key === 'firstName')
+  const lastName = columns.findIndex(column => column.key === 'lastName')
+  const namesEnd = Math.max(firstName, lastName)
+  const position = namesEnd < 0 ? Math.min(2, columns.length) : namesEnd + 1
   return [...columns.slice(0, position), { key: 'roleLabel', label: 'Rola / funkcja' }, ...columns.slice(position)]
 }
 

@@ -143,8 +143,8 @@ test('presets and custom columns reuse the loaded people and preserve filters', 
   try {
     await settle()
     view.selectView('insurance'); await settle()
-    assert.deepEqual(view.groups[0].columns.map(column => column.key), ['rowNumber', 'firstName', 'lastName', 'pesel'])
-    assert.deepEqual(view.groups[1].columns.map(column => column.key), ['rowNumber', 'firstName', 'lastName', 'pesel'])
+    assert.deepEqual(view.groups[0].columns.map(column => column.key), ['rowNumber', 'lastName', 'firstName', 'pesel'])
+    assert.deepEqual(view.groups[1].columns.map(column => column.key), ['rowNumber', 'lastName', 'firstName', 'pesel'])
     view.selectView('onsite'); view.sort('age'); await settle()
     assert.deepEqual(view.groups[0].rows.map(entry => entry.age), [15, 17])
     assert.equal(view.sortKey, 'age')

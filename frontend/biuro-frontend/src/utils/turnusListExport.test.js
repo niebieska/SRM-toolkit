@@ -25,11 +25,11 @@ test('snapshot includes only supplied visible rows and columns and does not chan
   const snapshot = createListExport(source)
   assert.equal(snapshot.count, 1)
   assert.equal(snapshot.sections.length, 2)
-  assert.deepEqual(snapshot.sections[0].rows[0], ['Łucja', 'Żółć', '00210112345'])
+  assert.deepEqual(snapshot.sections[0].rows[0], ['Żółć', 'Łucja', '00210112345'])
   assert.ok(!JSON.stringify(snapshot).includes('not-for-export'))
   source.groups[0].rows[0].person.firstName = 'Changed'
   source.groups[0].columns.length = 0
-  assert.equal(snapshot.sections[0].rows[0][0], 'Łucja')
+  assert.equal(snapshot.sections[0].rows[0][1], 'Łucja')
   assert.equal(snapshot.sections[0].columns.length, 3)
   assert.equal(exportFileName(snapshot, 'xlsx'), 'listy_T1_insurance_2026-10-15.xlsx')
   assert.equal(exportFileName({ ...snapshot, generatedAt: '2026-10-15T23:00:00Z' }, 'pdf'), 'listy_T1_insurance_2026-10-16.pdf')
@@ -119,8 +119,8 @@ test('CSV has BOM consistent headers group type and escaped formula-like text an
   source.groups[0].rows[0].person.firstName = '=1+1'
   source.groups[1].rows[0].person.firstName = 'Jan; "Nowy"\nDruga linia'
   const csv = createCsv(createListExport(source))
-  assert.ok(csv.startsWith('\uFEFF"Typ osoby";"Imię";"Nazwisko";'))
-  assert.ok(csv.includes('"Uczestnik";"\'=1+1"'))
+  assert.ok(csv.startsWith('\uFEFF"Typ osoby";"Nazwisko";"Imię";'))
+  assert.ok(csv.includes('"Uczestnik";"Żółć";"\'=1+1"'))
   assert.ok(csv.includes('"00210112345"'))
   assert.ok(csv.includes('"001234567"'))
   assert.ok(csv.includes('"Jan; ""Nowy""\nDruga linia"'))
@@ -142,8 +142,9 @@ test('XLSX has separate sheets, frozen headers, typed text identifiers and numer
   }
   const ageIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'age')
   assert.equal(sheets[0].data[1][ageIndex].type, Number)
-  assert.equal(sheets[0].data[1][0].value, '=1+1')
-  assert.equal(sheets[0].data[1][0].type, String)
+  const firstNameIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'firstName')
+  assert.equal(sheets[0].data[1][firstNameIndex].value, '=1+1')
+  assert.equal(sheets[0].data[1][firstNameIndex].type, String)
 })
 
 test('PDF keeps all selected columns, repeated section/column headings and non-splitting rows', () => {
