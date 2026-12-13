@@ -15,7 +15,7 @@ source = source.replace(/from '([^']+)'/g, (match, path) => {
   return path.startsWith('.') ? `from '${new URL(path.endsWith('.js') ? path : path + '.js', file).href}'` : match
 })
 source = source.replace('__expose();', '').replace('return __returned__',
-  '__expose({ data, error, loading, groups, participantSummary, group, search, sort, sortKey, direction, numberRows, selectedView, customColumns, selectView, setColumn, clearFilters, load, exportList, exportFormat, exportCount, exporting, exportError, exportSuccess }); return __returned__')
+  '__expose({ data, error, loading, groups, participantSummary, group, search, sort, sortKey, direction, numberRows, selectedView, customColumns, selectView, setColumn, clearCustomColumns, clearFilters, load, exportList, exportFormat, exportCount, exporting, exportError, exportSuccess }); return __returned__')
 const View = (await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default
 View.render = () => null // Setup/watchers are exercised; visual acceptance is separate.
 const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null,
@@ -168,7 +168,7 @@ test('presets and custom columns reuse the loaded people and preserve filters', 
     assert.equal(view.sortKey, 'roleLabel')
     view.setColumn('roleLabel', false); await settle()
     assert.equal(view.sortKey, 'lastName')
-    for (const key of [...view.customColumns]) view.setColumn(key, false)
+    view.clearCustomColumns()
     await settle()
     assert.equal(view.groups[0].columns.length, 0)
     assert.equal(view.groups[1].columns.length, 0)

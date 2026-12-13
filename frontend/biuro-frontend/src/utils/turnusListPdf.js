@@ -1,8 +1,8 @@
 import { exportSubtitle, exportTimestamp } from './turnusListExportData.js'
 
 const widths = {
-  rowNumber: 28, firstName: 68, lastName: 82, pesel: 70, address: 160, birthDate: 65, gender: 50,
-  age: 26, personPhone: 70, contactPhone: 90, roleLabel: 140, email: 120,
+  rowNumber: 22, firstName: 68, lastName: 82, pesel: 70, address: 160, birthDate: 65, gender: 50,
+  age: 26, personPhone: 70, contactPhone: 90, roleLabel: 125, email: 120,
   contactName: 110, guardianEmail: 120, contactRelation: 85, city: 85,
   qualifications: 140, imageConsent: 90,
 }
