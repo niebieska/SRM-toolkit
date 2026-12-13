@@ -252,6 +252,21 @@ class MfaServiceFlowTest {
         assertEquals(401, disabled.getStatusCode().value());
     }
 
+    @Test
+    void decryptionFailureReturnsServiceUnavailableInsteadOfInternalError() {
+        MfaCrypto wrongKey = new MfaCrypto("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=");
+        jdbc.update("UPDATE biuro_account SET mfa_enabled = TRUE, mfa_secret_enc = ? WHERE id = ?",
+                wrongKey.encrypt(wrongKey.newTotpSecret()), accountId);
+        LoginResponse challenge = auth.login(username, PASSWORD, null).response();
+
+        var unavailable = assertThrows(ResponseStatusException.class,
+                () -> auth.verifyMfa(challenge.challengeToken(), "123456", null, "Test Browser"));
+
+        assertEquals(503, unavailable.getStatusCode().value());
+        assertTrue(unavailable.getReason().contains("konfigurację szyfrowania"));
+        assertFalse(unavailable.getReason().contains("Unable to decrypt"));
+    }
+
     private void createActiveMfaArtifacts() {
         Instant now = Instant.now();
         MfaCrypto crypto = new MfaCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");

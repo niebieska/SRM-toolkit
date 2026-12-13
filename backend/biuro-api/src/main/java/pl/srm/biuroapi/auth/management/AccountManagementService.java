@@ -119,7 +119,6 @@ public class AccountManagementService {
             AccountView before = management.get(id, true);
             checkVersion(before, version);
             if (!before.mfaEnabled()) throw new ResponseStatusException(HttpStatus.CONFLICT, "MFA nie jest włączone dla tego konta.");
-            mfa.requireEncryptionKey();
             int trustedDevices = accounts.trustedDeviceCount(id);
             accounts.resetMfaEnrollment(id);
             var result = management.get(id, false);

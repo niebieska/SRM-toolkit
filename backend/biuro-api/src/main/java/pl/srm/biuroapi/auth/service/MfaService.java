@@ -59,7 +59,7 @@ public class MfaService {
         AccountCredentials account = lockAccountAndChallenge(challengeToken);
         if (!account.active() || !account.mfaEnabled() || account.mfaSecretEnc() != null)
             throw invalidChallenge();
-        String secret = account.mfaPendingSecretEnc() == null ? crypto.newTotpSecret() : crypto.decrypt(account.mfaPendingSecretEnc());
+        String secret = account.mfaPendingSecretEnc() == null ? crypto.newTotpSecret() : decryptSecret(account.mfaPendingSecretEnc());
         if (account.mfaPendingSecretEnc() == null) {
             jdbc.update("UPDATE biuro_account SET mfa_pending_secret_enc = ? WHERE id = ?", crypto.encrypt(secret), account.id());
             audit.record(AccountAudit.Event.MFA_ENROLLMENT_STARTED, null, account.id(), Map.of());
@@ -74,7 +74,7 @@ public class MfaService {
         boolean enrolling = account.mfaSecretEnc() == null;
         String encrypted = enrolling ? account.mfaPendingSecretEnc() : account.mfaSecretEnc();
         if (encrypted == null) throw invalidChallenge();
-        String secret = crypto.decrypt(encrypted);
+        String secret = decryptSecret(encrypted);
         long step = crypto.matchingTotpStep(secret, code, clock.instant());
         if (step <= account.lastTotpStep()) {
             failedAttempt(challengeToken);
@@ -201,6 +201,14 @@ public class MfaService {
     public void requireEncryptionKey() {
         if (!crypto.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "MFA jest niedostępne. Administrator musi uzupełnić konfigurację szyfrowania.");
+    }
+    private String decryptSecret(String encrypted) {
+        try {
+            return crypto.decrypt(encrypted);
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "MFA jest niedostępne. Administrator musi sprawdzić konfigurację szyfrowania.");
+        }
     }
     private static ResponseStatusException invalidCode() {
         return new InvalidMfaException();
