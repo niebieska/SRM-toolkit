@@ -41,6 +41,7 @@ class MfaServiceFlowTest {
     @Autowired JwtConfig jwt;
     @Autowired JdbcTemplate jdbc;
     @Autowired AccountManagementService accountManagement;
+    @Autowired MfaService mfa;
 
     private String accountId;
     private String username;
@@ -186,6 +187,56 @@ class MfaServiceFlowTest {
         assertFalse(disabled.mfaEnabled());
         assertFalse(disabled.mfaEnrolled());
         assertMfaArtifactsRevoked();
+
+        var reenabled = accountManagement.update(administrator, accountId, disabled.version(), disabled.displayName(),
+                true, true, Set.of(AccountRole.OPERATOR), Set.of());
+        createActiveMfaArtifacts();
+        var passwordReset = accountManagement.resetPassword(administrator, accountId, reenabled.version(),
+                "Temporary-reset-password-123");
+        assertTrue(passwordReset.mfaEnabled());
+        assertMfaArtifactsRevoked();
+
+        createActiveMfaArtifacts();
+        var deactivated = accountManagement.update(administrator, accountId, passwordReset.version(),
+                passwordReset.displayName(), false, true, Set.of(AccountRole.OPERATOR), Set.of());
+        assertFalse(deactivated.active());
+        assertMfaArtifactsRevoked();
+    }
+
+    @Test
+    void passwordChangeRevokesOutstandingMfaChallenge() throws Exception {
+        var passwordResult = auth.login(username, PASSWORD, null).response();
+        var setup = auth.setupMfa(passwordResult.challengeToken());
+        LoginResponse enrolled = auth.verifyMfa(passwordResult.challengeToken(),
+                MfaTestTotp.code(setup.secret(), Instant.now()), null, "Test Browser").response();
+        var principal = auth.authenticate(jwt.parseClaims(enrolled.token()).getSubject(),
+                jwt.parseClaims(enrolled.token()).getId()).orElseThrow();
+        String oldChallenge = auth.login(username, PASSWORD, null).response().challengeToken();
+
+        auth.changePassword(principal, PASSWORD, "Mfa-flow-password-456");
+
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_mfa_challenge WHERE account_id = ?",
+                Integer.class, accountId));
+        var invalid = assertThrows(ResponseStatusException.class,
+                () -> auth.verifyMfa(oldChallenge, "000000", null, "Test Browser"));
+        assertEquals(401, invalid.getStatusCode().value());
+    }
+
+    @Test
+    void afterPasswordReloadsLockedAccountStateBeforeChoosingMfaPath() {
+        var verifiedBeforeMfaWasEnabled = accounts.findByUsername(username).orElseThrow();
+        MfaCrypto crypto = new MfaCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        jdbc.update("UPDATE biuro_account SET mfa_enabled = TRUE, mfa_secret_enc = ? WHERE id = ?",
+                crypto.encrypt(crypto.newTotpSecret()), accountId);
+
+        LoginResponse result = mfa.afterPassword(verifiedBeforeMfaWasEnabled, null).response();
+        assertNull(result.token(), "A stale no-MFA credential snapshot must not issue a session");
+        assertNotNull(result.challengeToken());
+
+        jdbc.update("UPDATE biuro_account SET active = FALSE WHERE id = ?", accountId);
+        var disabled = assertThrows(ResponseStatusException.class,
+                () -> mfa.afterPassword(verifiedBeforeMfaWasEnabled, null));
+        assertEquals(401, disabled.getStatusCode().value());
     }
 
     private void createActiveMfaArtifacts() {

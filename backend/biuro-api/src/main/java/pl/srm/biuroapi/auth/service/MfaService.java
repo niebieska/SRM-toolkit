@@ -36,16 +36,21 @@ public class MfaService {
 
     @Transactional
     public AuthOutcome afterPassword(AccountCredentials credentials, String deviceToken) {
-        if (!credentials.mfaEnabled()) return AuthOutcome.response(sessions.issueVerified(credentials));
+        // Lock and reload before deciding whether MFA is required. Account settings,
+        // password resets and deactivation all use this same account row lock.
+        AccountCredentials current = accounts.lockById(credentials.id()).orElseThrow(MfaService::invalidLogin);
+        if (!current.active() || !current.passwordHash().equals(credentials.passwordHash()))
+            throw invalidLogin();
+        if (!current.mfaEnabled()) return AuthOutcome.response(sessions.issueVerified(current));
         requireEncryptionKey();
         Long failures = jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'MFA_FAILED' AND occurred_at > ?",
-                Long.class, credentials.id(), Timestamp.from(clock.instant().minus(Duration.ofMinutes(15))));
+                Long.class, current.id(), Timestamp.from(clock.instant().minus(Duration.ofMinutes(15))));
         if (failures != null && failures >= 10)
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Zbyt wiele nieudanych prób MFA. Spróbuj ponownie za 15 minut.");
-        if (credentials.mfaSecretEnc() == null)
-            return AuthOutcome.response(LoginResponse.challenge(createChallenge(credentials.id()), true));
-        if (isTrusted(credentials.id(), deviceToken)) return AuthOutcome.response(sessions.issueVerified(credentials));
-        return AuthOutcome.response(LoginResponse.challenge(createChallenge(credentials.id()), false));
+        if (current.mfaSecretEnc() == null)
+            return AuthOutcome.response(LoginResponse.challenge(createChallenge(current.id()), true));
+        if (isTrusted(current.id(), deviceToken)) return AuthOutcome.response(sessions.issueVerified(current));
+        return AuthOutcome.response(LoginResponse.challenge(createChallenge(current.id()), false));
     }
 
     @Transactional
@@ -182,6 +187,9 @@ public class MfaService {
 
     private static ResponseStatusException invalidChallenge() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wyzwanie MFA wygasło. Zaloguj się ponownie.");
+    }
+    private static ResponseStatusException invalidLogin() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Nieprawidłowy login lub hasło");
     }
     public void requireEncryptionKey() {
         if (!crypto.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,

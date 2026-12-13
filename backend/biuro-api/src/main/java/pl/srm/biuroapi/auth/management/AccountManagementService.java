@@ -90,7 +90,11 @@ public class AccountManagementService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Nie można wyłączyć ani odebrać roli ostatniemu aktywnemu administratorowi.");
             management.update(id, displayName.strip(), active, desiredMfa, roles, codes);
-            if (!active) accounts.revokeAllSessions(id);
+            if (!active) {
+                accounts.revokeAllSessions(id);
+                accounts.revokeAllTrustedDevices(id);
+                accounts.revokeAllMfaChallenges(id);
+            }
             if (before.mfaEnabled() != desiredMfa) {
                 accounts.clearMfaAfterSettingChange(id);
                 audit.record(AccountAudit.Event.MFA_SETTING_CHANGED, currentActor, id, Map.of("enabled", desiredMfa));
@@ -138,6 +142,7 @@ public class AccountManagementService {
             int trustedDevices = accounts.trustedDeviceCount(id);
             accounts.revokeAllSessions(id);
             accounts.revokeAllTrustedDevices(id);
+            accounts.revokeAllMfaChallenges(id);
             var result = management.get(id, false);
             audit.record(AccountAudit.Event.PASSWORD_RESET, currentActor, id,
                     Map.of("previousVersion", before.version(), "version", result.version()));

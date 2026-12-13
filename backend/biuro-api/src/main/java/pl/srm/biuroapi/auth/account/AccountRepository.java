@@ -90,6 +90,10 @@ public class AccountRepository {
         jdbc.update("DELETE FROM biuro_trusted_device WHERE account_id = ?", accountId);
     }
 
+    public void revokeAllMfaChallenges(String accountId) {
+        jdbc.update("DELETE FROM biuro_mfa_challenge WHERE account_id = ?", accountId);
+    }
+
     public int trustedDeviceCount(String accountId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM biuro_trusted_device WHERE account_id = ? AND expires_at > CURRENT_TIMESTAMP(6)", Integer.class, accountId);
     }
@@ -98,7 +102,7 @@ public class AccountRepository {
         jdbc.update("UPDATE biuro_account SET mfa_secret_enc = NULL, mfa_pending_secret_enc = NULL, mfa_last_totp_step = -1, mfa_puk_hash = NULL WHERE id = ?", accountId);
         revokeAllSessions(accountId);
         revokeAllTrustedDevices(accountId);
-        jdbc.update("DELETE FROM biuro_mfa_challenge WHERE account_id = ?", accountId);
+        revokeAllMfaChallenges(accountId);
     }
 
     public void setMfaEnabled(String accountId, boolean enabled) {
@@ -106,7 +110,7 @@ public class AccountRepository {
                 "mfa_last_totp_step = -1, mfa_puk_hash = NULL, version = version + 1 WHERE id = ?", enabled, accountId);
         revokeAllSessions(accountId);
         revokeAllTrustedDevices(accountId);
-        jdbc.update("DELETE FROM biuro_mfa_challenge WHERE account_id = ?", accountId);
+        revokeAllMfaChallenges(accountId);
     }
 
     public void resetMfaEnrollment(String accountId) {
@@ -114,7 +118,7 @@ public class AccountRepository {
                 "mfa_last_totp_step = -1, mfa_puk_hash = NULL, version = version + 1 WHERE id = ?", accountId);
         revokeAllSessions(accountId);
         revokeAllTrustedDevices(accountId);
-        jdbc.update("DELETE FROM biuro_mfa_challenge WHERE account_id = ?", accountId);
+        revokeAllMfaChallenges(accountId);
     }
 
     public void changePassword(String accountId, String hash) {
@@ -122,6 +126,7 @@ public class AccountRepository {
                 hash, accountId);
         jdbc.update("DELETE FROM biuro_session WHERE account_id = ?", accountId);
         revokeAllTrustedDevices(accountId);
+        revokeAllMfaChallenges(accountId);
     }
 
     public boolean lockSetupAndNeedsAccount() {
