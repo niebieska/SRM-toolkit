@@ -9,7 +9,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import pl.srm.biuroapi.auth.account.AccountPrincipal;
 import pl.srm.biuroapi.auth.account.AccountRepository;
 import pl.srm.biuroapi.auth.account.AccountRole;
+import pl.srm.biuroapi.auth.service.MfaCrypto;
+import pl.srm.biuroapi.auth.service.MfaService;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -30,6 +33,7 @@ class AccountMfaResetWithoutEncryptionKeyTest {
     @Autowired AccountManagementService management;
     @Autowired PasswordEncoder passwords;
     @Autowired JdbcTemplate jdbc;
+    @Autowired MfaService mfa;
 
     private String adminId;
     private String targetId;
@@ -63,5 +67,25 @@ class AccountMfaResetWithoutEncryptionKeyTest {
         assertTrue(reset.mfaEnabled());
         assertFalse(reset.mfaEnrolled());
         assertNull(jdbc.queryForObject("SELECT mfa_secret_enc FROM biuro_account WHERE id = ?", String.class, targetId));
+    }
+
+    @Test
+    void recoveryCodeIsNotConsumedWhenEncryptionKeyIsUnavailable() {
+        String recoveryCode = "test-one-time-recovery-code";
+        String recoveryHash = new MfaCrypto("").hash(recoveryCode);
+        jdbc.update("UPDATE biuro_account SET mfa_puk_hash = ? WHERE id = ?", recoveryHash, targetId);
+        String challengeToken = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        jdbc.update("INSERT INTO biuro_mfa_challenge (challenge_hash, account_id, expires_at, failed_attempts, created_at) " +
+                "VALUES (?, ?, ?, 0, ?)", new MfaCrypto("").hash(challengeToken), targetId,
+                Timestamp.from(now.plusSeconds(300)), Timestamp.from(now));
+
+        var unavailable = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> mfa.recover(challengeToken, recoveryCode));
+
+        assertEquals(503, unavailable.getStatusCode().value());
+        assertEquals(recoveryHash, jdbc.queryForObject("SELECT mfa_puk_hash FROM biuro_account WHERE id = ?", String.class, targetId));
+        assertEquals("old-key-ciphertext", jdbc.queryForObject("SELECT mfa_secret_enc FROM biuro_account WHERE id = ?", String.class, targetId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_mfa_challenge WHERE account_id = ?", Integer.class, targetId));
     }
 }

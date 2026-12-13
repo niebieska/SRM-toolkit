@@ -20,6 +20,10 @@ import java.time.Instant;
 import java.sql.Timestamp;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -265,6 +269,55 @@ class MfaServiceFlowTest {
         assertEquals(503, unavailable.getStatusCode().value());
         assertTrue(unavailable.getReason().contains("konfigurację szyfrowania"));
         assertFalse(unavailable.getReason().contains("Unable to decrypt"));
+    }
+
+    @Test
+    void accountFailureLimitIsSerializedAcrossConcurrentChallengeVerifications() throws Exception {
+        LoginResponse initial = auth.login(username, PASSWORD, null).response();
+        var setup = auth.setupMfa(initial.challengeToken());
+        auth.verifyMfa(initial.challengeToken(), MfaTestTotp.code(setup.secret(), Instant.now()), null, "Test Browser");
+
+        LoginResponse first = auth.login(username, PASSWORD, null).response();
+        LoginResponse second = auth.login(username, PASSWORD, null).response();
+        LoginResponse third = auth.login(username, PASSWORD, null).response();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            var invalid = assertThrows(ResponseStatusException.class,
+                    () -> auth.verifyMfa(first.challengeToken(), "invalid", null, "Test Browser"));
+            assertEquals(401, invalid.getStatusCode().value());
+        }
+        for (int attempt = 0; attempt < 4; attempt++) {
+            var invalid = assertThrows(ResponseStatusException.class,
+                    () -> auth.verifyMfa(second.challengeToken(), "invalid", null, "Test Browser"));
+            assertEquals(401, invalid.getStatusCode().value());
+        }
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            var attemptOne = executor.submit(() -> verifyInvalidAfterBarrier(third.challengeToken(), ready, start));
+            var attemptTwo = executor.submit(() -> verifyInvalidAfterBarrier(third.challengeToken(), ready, start));
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "Both verification attempts should be ready");
+            start.countDown();
+            int resultOne = attemptOne.get(10, TimeUnit.SECONDS);
+            int resultTwo = attemptTwo.get(10, TimeUnit.SECONDS);
+            assertTrue((resultOne == 401 && resultTwo == 429) || (resultOne == 429 && resultTwo == 401),
+                    "Only one simultaneous request may consume the tenth failure; the other must be rate limited");
+        }
+
+        assertEquals(10, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_audit " +
+                "WHERE target_account_id = ? AND event_type = 'MFA_FAILED' AND occurred_at > ?", Integer.class,
+                accountId, Timestamp.from(Instant.now().minusSeconds(15 * 60))));
+    }
+
+    private int verifyInvalidAfterBarrier(String challenge, CountDownLatch ready, CountDownLatch start) throws InterruptedException {
+        ready.countDown();
+        if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting to start verification");
+        try {
+            auth.verifyMfa(challenge, "invalid", null, "Test Browser");
+            return 200;
+        } catch (ResponseStatusException exception) {
+            return exception.getStatusCode().value();
+        }
     }
 
     private void createActiveMfaArtifacts() {

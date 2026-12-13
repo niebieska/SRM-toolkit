@@ -43,10 +43,7 @@ public class MfaService {
             throw invalidLogin();
         if (!current.mfaEnabled()) return AuthOutcome.response(sessions.issueVerified(current));
         requireEncryptionKey();
-        Long failures = jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'MFA_FAILED' AND occurred_at > ?",
-                Long.class, current.id(), Timestamp.from(clock.instant().minus(Duration.ofMinutes(15))));
-        if (failures != null && failures >= 10)
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Zbyt wiele nieudanych prób MFA. Spróbuj ponownie za 15 minut.");
+        enforceAccountFailureLimit(current.id());
         if (current.mfaSecretEnc() == null)
             return AuthOutcome.response(LoginResponse.challenge(createChallenge(current.id()), true));
         if (isTrusted(current.id(), deviceToken)) return AuthOutcome.response(sessions.issueVerified(current));
@@ -71,6 +68,8 @@ public class MfaService {
     public AuthOutcome verify(String challengeToken, String code, String previousDeviceToken, String userAgent) {
         AccountCredentials account = lockAccountAndChallenge(challengeToken);
         if (!account.active() || !account.mfaEnabled()) throw invalidChallenge();
+        requireEncryptionKey();
+        enforceAccountFailureLimit(account.id());
         boolean enrolling = account.mfaSecretEnc() == null;
         String encrypted = enrolling ? account.mfaPendingSecretEnc() : account.mfaSecretEnc();
         if (encrypted == null) throw invalidChallenge();
@@ -101,7 +100,9 @@ public class MfaService {
     @Transactional(noRollbackFor = InvalidMfaException.class)
     public AuthOutcome recover(String challengeToken, String recoveryCode) {
         AccountCredentials account = lockAccountAndChallenge(challengeToken);
-        if (!account.active() || !account.mfaEnabled() || account.mfaSecretEnc() == null || account.mfaPukHash() == null
+        if (!account.active() || !account.mfaEnabled()) throw invalidChallenge();
+        enforceAccountFailureLimit(account.id());
+        if (account.mfaSecretEnc() == null || account.mfaPukHash() == null
                 || recoveryCode == null || !java.security.MessageDigest.isEqual(
                 account.mfaPukHash().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
                 crypto.hash(recoveryCode).getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
@@ -109,6 +110,7 @@ public class MfaService {
             audit.record(AccountAudit.Event.MFA_FAILED, null, account.id(), Map.of("method", "PUK"));
             throw invalidCode();
         }
+        requireEncryptionKey();
         int trustedDevices = accounts.trustedDeviceCount(account.id());
         accounts.resetMfaEnrollment(account.id());
         consumeChallenge(challengeToken);
@@ -201,6 +203,18 @@ public class MfaService {
     public void requireEncryptionKey() {
         if (!crypto.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "MFA jest niedostępne. Administrator musi uzupełnić konfigurację szyfrowania.");
+    }
+    private void enforceAccountFailureLimit(String accountId) {
+        // Callers hold the account row lock. Use a locking/current read so a transaction
+        // waiting on that lock sees failures committed by the preceding challenge. Ten
+        // rows are enough to decide the limit and keep the query and row locks bounded.
+        int failures = jdbc.query("SELECT id FROM biuro_account_audit WHERE target_account_id = ? " +
+                        "AND event_type = 'MFA_FAILED' AND occurred_at > ? LIMIT 10 FOR UPDATE",
+                (rs, row) -> rs.getLong("id"), accountId,
+                Timestamp.from(clock.instant().minus(Duration.ofMinutes(15)))).size();
+        if (failures >= 10)
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Zbyt wiele nieudanych prób MFA. Spróbuj ponownie za 15 minut.");
     }
     private String decryptSecret(String encrypted) {
         try {
