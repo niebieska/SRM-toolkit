@@ -67,6 +67,9 @@ function setColumn(key, selected) {
     direction.value = 'asc'
   }
 }
+function clearCustomColumns() {
+  customColumns.value = []
+}
 function sort(key) {
   if (sortKey.value === key) direction.value = direction.value === 'asc' ? 'desc' : 'asc'
   else { sortKey.value = key; direction.value = 'asc' }
@@ -178,6 +181,9 @@ function displayDate(value) {
         <fieldset v-if="selectedView === 'custom'" :disabled="exporting" class="rounded-xl border border-slate-200 bg-white px-3 pb-3">
           <legend class="px-1 text-sm font-semibold text-slate-800">Kolumny</legend>
           <div class="space-y-3">
+            <div class="flex justify-end">
+              <button type="button" class="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-slate-500" :disabled="!customColumns.length || exporting" @click="clearCustomColumns">Wyczyść wybór</button>
+            </div>
             <fieldset v-for="columnGroup in visibleCustomColumnGroups" :key="columnGroup.key" class="rounded-lg border border-slate-200 px-3 pb-2">
               <legend class="px-1 text-xs font-semibold text-slate-600">{{ columnGroup.label }}</legend>
               <div class="columns-1 gap-x-8 sm:columns-2 lg:columns-3">
