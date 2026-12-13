@@ -55,8 +55,8 @@ test('numbered export starts at one for each visible group and keeps numbers typ
   assert.equal(sheets[0].data[1][0].value, 1)
   assert.equal(sheets[0].data[1][0].type, Number)
   const pdf = createPdfDefinition(snapshot)
-  assert.equal(pdf.content[3].table.body[1][0].text, 'Lp.')
-  assert.equal(pdf.content[3].table.body[2][0].text, '1')
+  assert.equal(pdf.content[2].table.body[1][0].text, 'Lp.')
+  assert.equal(pdf.content[2].table.body[2][0].text, '1')
 })
 
 test('staff-only selection excludes participants without applicable columns from export count', () => {
@@ -110,8 +110,8 @@ test('selected health and staff details are preserved in CSV, XLSX and PDF data'
   assert.deepEqual(sheets[1].data[1].map(cell => cell?.value ?? ''), staff.rows[0])
 
   const pdf = createPdfDefinition(snapshot)
-  assert.deepEqual(pdf.content[3].table.body[2].map(cell => cell.text), participant.rows[0])
-  assert.deepEqual(pdf.content[4].table.body[2].map(cell => cell.text), staff.rows[0])
+  assert.deepEqual(pdf.content[2].table.body[2].map(cell => cell.text), participant.rows[0])
+  assert.deepEqual(pdf.content[3].table.body[2].map(cell => cell.text), staff.rows[0])
 })
 
 test('CSV has BOM consistent headers group type and escaped formula-like text and identifiers', () => {
@@ -151,7 +151,9 @@ test('PDF keeps all selected columns, repeated section/column headings and non-s
   const pdf = createPdfDefinition(snapshot)
   assert.equal(pdf.pageOrientation, 'landscape')
   assert.equal(pdf.defaultStyle.font, 'Roboto')
-  for (const [index, section] of pdf.content.slice(3).entries()) {
+  assert.equal(pdf.content[1].text, 'T1 · 17.01.2027 – 24.01.2027 · Liczba osób: 2')
+  assert.ok(pdf.content.every(item => !JSON.stringify(item).includes('Wygenerowano')))
+  for (const [index, section] of pdf.content.slice(2).entries()) {
     assert.equal(section.table.headerRows, 2)
     assert.equal(section.table.dontBreakRows, true)
     assert.equal(section.table.body[1].length, snapshot.sections[index].columns.length)

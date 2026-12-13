@@ -47,7 +47,6 @@ export function createPdfDefinition(model) {
   const content = [
     { text: model.turnus.turnusName, fontSize: 16, bold: true, margin: [0, 0, 0, 5] },
     { text: exportSubtitle(model), fontSize: 10, margin: [0, 0, 0, 4] },
-    { text: `Wygenerowano: ${exportTimestamp(model)} · Liczba osób: ${model.count}`, color: '#475569', margin: [0, 0, 0, 14] },
   ]
   for (const section of model.sections) {
     const columnWidths = sectionWidths(section, layout)

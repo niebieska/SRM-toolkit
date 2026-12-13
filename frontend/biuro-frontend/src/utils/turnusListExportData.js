@@ -27,7 +27,7 @@ export function formatExportDate(value) {
 }
 
 export function exportSubtitle(model) {
-  return `${model.turnus.turnusCode} · ${formatExportDate(model.turnus.startDate)} – ${formatExportDate(model.turnus.endDate)} · ${model.viewLabel}`
+  return `${model.turnus.turnusCode} · ${formatExportDate(model.turnus.startDate)} – ${formatExportDate(model.turnus.endDate)} · Liczba osób: ${model.count}`
 }
 
 export function exportTimestamp(model) {
