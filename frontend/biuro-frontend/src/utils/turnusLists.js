@@ -1,6 +1,6 @@
 const collator = new Intl.Collator('pl', { sensitivity: 'base', numeric: true })
 export const listColumnWidthsPx = Object.freeze({
-  rowNumber: 42, lastName: 140, firstName: 120, age: 48, roleLabel: 170, pesel: 125,
+  rowNumber: 42, lastName: 140, firstName: 120, age: 48, roleLabel: 240, pesel: 125,
   address: 320, birthDate: 105, gender: 100, personPhone: 125, contactPhone: 150,
   remainingToPay: 100, email: 180, contactName: 180, guardianEmail: 180, contactRelation: 125,
   city: 125, qualifications: 220, imageConsent: 155, chronicConditionDetails: 220,
