@@ -128,7 +128,7 @@ function displayDate(value) {
       <header class="space-y-1">
         <h2 class="min-w-0 break-words text-xl font-semibold text-slate-900">{{ data?.turnus.turnusName || 'Listy turnusu' }}</h2>
         <p v-if="data" class="text-xs text-slate-500">
-          {{ data.turnus.turnusCode }} · {{ displayDate(data.turnus.startDate) }} – {{ displayDate(data.turnus.endDate) }} · Liczba osób: {{ entries.length }}
+          {{ data.turnus.turnusCode }} · {{ displayDate(data.turnus.startDate) }} – {{ displayDate(data.turnus.endDate) }} · Liczba osób: {{ entries.length }}<template v-if="participantSummary"> · Uczestnicy: {{ participantSummary.total }} (Kobiety: {{ participantSummary.female }}; Mężczyźni: {{ participantSummary.male }})</template>
         </p>
       </header>
       <nav aria-label="Sekcje turnusu" class="flex gap-1 border-b border-slate-200 text-sm">
@@ -191,11 +191,7 @@ function displayDate(value) {
         </fieldset>
         <p v-if="incompleteCount" role="status" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Niepełne dane w {{ incompleteCount }} zgłoszeniach. Brakujące wartości pozostawiono puste.</p>
         <section v-for="item in groups" :key="item.type" :aria-labelledby="`list-${item.type}`" class="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <h3 :id="`list-${item.type}`" class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">
-            <template v-if="item.type === 'PARTICIPANT' && participantSummary">Uczestnicy: {{ participantSummary.total }} (Kobiety: {{ participantSummary.female }}; Mężczyźni: {{ participantSummary.male }})</template>
-            <template v-else>{{ item.label }}</template>
-            <span class="ml-1 font-normal text-slate-500">{{ item.rows.length }}/{{ item.total }}</span>
-          </h3>
+          <h3 :id="`list-${item.type}`" class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">{{ item.label }} <span class="ml-1 font-normal text-slate-500">{{ item.rows.length }}/{{ item.total }}</span></h3>
           <p v-if="!item.columns.length" class="p-4 text-sm text-slate-500">Wybierz kolumny dla tej grupy, aby wyświetlić listę.</p>
           <p v-else-if="!item.total" class="p-4 text-sm text-slate-500">Brak przyjętych zgłoszeń.</p>
           <p v-else-if="!item.rows.length" class="p-4 text-sm text-slate-500">Brak osób pasujących do filtrów.</p>

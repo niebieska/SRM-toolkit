@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { columnsForList } from './turnusLists.js'
-import { createListExport, exportFileName, exportSectionLabel } from './turnusListExportData.js'
+import { createListExport, exportFileName } from './turnusListExportData.js'
 import { createCsv } from './turnusListCsv.js'
 import { createWorkbookSheets } from './turnusListXlsx.js'
 import { createPdfDefinition, PdfLayoutError } from './turnusListPdf.js'
@@ -72,8 +72,6 @@ test('staff-only selection excludes participants without applicable columns from
 test('gender statistics are included only in supported exports containing participants and staff', () => {
   const supported = createListExport(options('onsite'))
   assert.deepEqual(supported.genderStatistics, { total: 1, female: 1, male: 0 })
-  assert.equal(exportSectionLabel(supported.sections[0], supported), 'Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
-  assert.equal(exportSectionLabel(supported.sections[1], supported), 'Kadra')
   assert.equal(createListExport(options('insurance')).genderStatistics, null)
   assert.equal(createListExport(options('custom', ['qualifications'])).genderStatistics, null)
   const participantsOnly = options('general')
@@ -171,8 +169,7 @@ test('PDF keeps all selected columns, repeated section/column headings and non-s
   const pdf = createPdfDefinition(snapshot)
   assert.equal(pdf.pageOrientation, 'landscape')
   assert.equal(pdf.defaultStyle.font, 'Roboto')
-  assert.equal(pdf.content[1].text, 'T1 · 17.01.2027 – 24.01.2027 · Liczba osób: 2')
-  assert.equal(pdf.content[2].table.body[0][0].text, 'Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
+  assert.equal(pdf.content[1].text, 'T1 · 17.01.2027 – 24.01.2027 · Liczba osób: 2 · Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
   assert.ok(pdf.content.every(item => !JSON.stringify(item).includes('Wygenerowano')))
   const addressIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'address')
   assert.ok(pdf.content[2].table.widths[addressIndex] >= 160)

@@ -33,13 +33,10 @@ export function formatExportDate(value) {
 }
 
 export function exportSubtitle(model) {
-  return `${model.turnus.turnusCode} · ${formatExportDate(model.turnus.startDate)} – ${formatExportDate(model.turnus.endDate)} · Liczba osób: ${model.count}`
-}
-
-export function exportSectionLabel(section, model) {
-  if (section.type !== 'PARTICIPANT' || !model.genderStatistics) return section.label
+  const subtitle = `${model.turnus.turnusCode} · ${formatExportDate(model.turnus.startDate)} – ${formatExportDate(model.turnus.endDate)} · Liczba osób: ${model.count}`
+  if (!model.genderStatistics) return subtitle
   const { total, female, male } = model.genderStatistics
-  return `Uczestnicy: ${total} (Kobiety: ${female}; Mężczyźni: ${male})`
+  return `${subtitle} · Uczestnicy: ${total} (Kobiety: ${female}; Mężczyźni: ${male})`
 }
 
 export function exportTimestamp(model) {
