@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { fetchTurnuses } from '../api/turnusApi'
 import { fetchPaymentRegister, addRegistrationPayment, addRegistrationRefund, editRegistrationPayment, setRegistrationDiscount, settleRegistrationPayments } from '../api/registrationApi'
 import { hasPaymentHistory, isPaymentEligible, paymentBalance, paymentStatus, paymentTotal, refundableTotal } from '../utils/demoPayments'
+import { filterPaymentRowsForActiveTurnuses, filterTurnusesToActive, normalizeActiveTurnusFilter, sortPaymentRegistrations } from '../utils/paymentRegisterView.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,9 +17,15 @@ const error = ref('')
 const search = ref('')
 const statusFilter = ref('')
 const registrationTypeFilter = ref('')
+const sortKey = ref(null)
+const sortDirection = ref('asc')
+const turnusFilterNotice = ref('')
 const turnusFilter = computed({
   get: () => typeof route.query.turnus === 'string' ? route.query.turnus : '',
-  set: value => router.replace({ query: { ...route.query, turnus: value || undefined } }),
+  set: value => {
+    turnusFilterNotice.value = ''
+    return router.replace({ query: { ...route.query, turnus: value || undefined } })
+  },
 })
 const selectedId = ref('')
 const lookupOpen = ref(false)
@@ -35,6 +42,7 @@ let requestSequence = 0
 
 const registrations = ref([])
 const selectedRegistration = computed(() => registrations.value.find(item => item.id === selectedId.value) || null)
+const activeTurnuses = computed(() => filterTurnusesToActive(turnuses.value))
 const latestDiscountHistoryEntry = computed(() => {
   const registration = selectedRegistration.value
   return registration?.discount > 0 ? {
@@ -43,19 +51,32 @@ const latestDiscountHistoryEntry = computed(() => {
     description: registration.discountDescription,
   } : null
 })
-const eligibleRegistrations = computed(() => registrations.value.filter(item => isPaymentEligible(item) || hasPaymentHistory(item)))
+const eligibleRegistrations = computed(() => filterPaymentRowsForActiveTurnuses(
+  registrations.value.filter(item => isPaymentEligible(item) || hasPaymentHistory(item)), turnuses.value))
 const scopedRegistrations = computed(() => eligibleRegistrations.value.filter(item => !turnusFilter.value || item.turnusCode === turnusFilter.value))
-const visibleRegistrations = computed(() => scopedRegistrations.value.filter(item => {
+const filteredRegistrations = computed(() => scopedRegistrations.value.filter(item => {
   const statusMatches = !statusFilter.value || paymentStatus(item) === statusFilter.value
   const typeMatches = !registrationTypeFilter.value || item.registrationType === registrationTypeFilter.value
   const normalizedSearch = search.value.trim().toLocaleLowerCase('pl-PL')
-  const searchable = `${item.registrationCode} ${item.firstName} ${item.lastName} ${item.role || ''} ${item.turnusName} ${item.turnusCode}`.toLocaleLowerCase('pl-PL')
+  const searchable = `${item.registrationCode} ${item.firstName || ''} ${item.lastName || ''} ${item.role || ''} ${item.turnusName} ${item.turnusCode}`.toLocaleLowerCase('pl-PL')
   return statusMatches && typeMatches && (!normalizedSearch || searchable.includes(normalizedSearch))
-}).sort((left, right) => left.lastName.localeCompare(right.lastName, 'pl') || left.firstName.localeCompare(right.firstName, 'pl')))
+}))
+const visibleRegistrations = computed(() => sortPaymentRegistrations(filteredRegistrations.value,
+  sortKey.value, sortDirection.value, statusLabel))
 const hasActiveFilters = computed(() => Boolean(statusFilter.value || registrationTypeFilter.value || turnusFilter.value || search.value))
 const editingPayment = computed(() => selectedRegistration.value?.payments.find(item => item.id === editingPaymentId.value) || null)
 const paymentForm = reactive({ date: today(), amount: '', method: 'Przelew', label: '', customLabel: '', note: '', reason: '' })
 const discountForm = reactive({ amount: '', description: '' })
+const paymentColumns = [
+  { key: 'registrationCode', label: 'Kod zgłoszenia' },
+  { key: 'registrationType', label: 'Typ' },
+  { key: 'turnusCode', label: 'Turnus' },
+  { key: 'name', label: 'Imię i nazwisko' },
+  { key: 'discount', label: 'Rabat', align: 'text-right' },
+  { key: 'paid', label: 'Wpłacono', align: 'text-right' },
+  { key: 'balance', label: 'Pozostało', align: 'text-right' },
+  { key: 'status', label: 'Status' },
+]
 const predefinedPaymentLabels = ['Zaliczka', 'Dopłata', 'Wpłata całej kwoty']
 const predefinedRefundLabels = ['Zwrot wpłaty', 'Zwrot części wpłaty']
 
@@ -64,6 +85,19 @@ function clearFilters() {
   registrationTypeFilter.value = ''
   turnusFilter.value = ''
   search.value = ''
+  turnusFilterNotice.value = ''
+}
+
+function toggleSort(key) {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortKey.value = key
+    sortDirection.value = 'asc'
+  }
+}
+function ariaSort(key) {
+  return sortKey.value === key ? (sortDirection.value === 'asc' ? 'ascending' : 'descending') : 'none'
 }
 
 function today() {
@@ -286,6 +320,13 @@ async function loadPayments() {
     const result = await fetchTurnuses(auth.token)
     if (sequence === requestSequence) {
       turnuses.value = result
+      const availableTurnusFilter = normalizeActiveTurnusFilter(turnusFilter.value, result)
+      if (turnusFilter.value && !availableTurnusFilter) {
+        turnusFilter.value = ''
+        turnusFilterNotice.value = 'Wybrany turnus jest nieaktywny lub niedostępny. Filtr został wyczyszczony.'
+      } else {
+        turnusFilterNotice.value = ''
+      }
       const rows = await fetchPaymentRegister(auth.token)
       if (sequence === requestSequence) registrations.value = mapPaymentRows(rows)
     }
@@ -298,6 +339,8 @@ async function loadPayments() {
 function mapPaymentRows(rows) {
   return rows.map(item => ({
     ...item,
+    firstName: item.firstName ?? '',
+    lastName: item.lastName ?? '',
     id: String(item.registrationId),
     discount: Number(item.discount || 0),
     discountHistory: item.discount > 0 ? [{ actor: item.discountActor, changedAt: formatTimestamp(item.discountChangedAt), description: item.discountDescription }] : [],
@@ -375,7 +418,7 @@ onBeforeUnmount(() => { requestSequence++ })
           </select>
           <select v-model="turnusFilter" aria-label="Turnus" class="min-w-0 rounded border border-slate-300 px-3 py-2">
             <option value="">Wszystkie turnusy</option>
-            <option v-for="item in turnuses" :key="item.turnusCode" :value="item.turnusCode">{{ item.turnusName }}</option>
+            <option v-for="item in activeTurnuses" :key="item.turnusCode" :value="item.turnusCode">{{ item.turnusName }}</option>
           </select>
           <div class="relative min-w-0">
             <input v-model="search" aria-label="Wyszukaj wpłaty" placeholder="Wyszukaj" class="w-full rounded border border-slate-300 px-3 py-2 pr-9" />
@@ -385,20 +428,21 @@ onBeforeUnmount(() => { requestSequence++ })
             <button type="button" class="whitespace-nowrap rounded border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50" :disabled="!hasActiveFilters" @click="clearFilters">Wyczyść filtry</button>
           </div>
         </section>
+        <p v-if="turnusFilterNotice" role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{{ turnusFilterNotice }}</p>
 
         <section class="overflow-x-auto rounded-xl bg-white p-4 shadow">
           <div v-if="!visibleRegistrations.length" class="p-8 text-center text-sm text-slate-600">Brak zgłoszeń pasujących do wyszukiwania i filtra.</div>
           <table v-else class="w-max min-w-[1050px] whitespace-nowrap text-left text-sm">
             <thead>
               <tr class="border-b border-slate-200 text-left">
-                <th scope="col" class="py-2 pr-3">Kod zgłoszenia</th>
-                <th scope="col" class="py-2 pr-3">Typ</th>
-                <th scope="col" class="py-2 pr-3">Turnus</th>
-                <th scope="col" class="w-[180px] max-w-[180px] whitespace-normal py-2 pr-3">Imię i nazwisko</th>
-                <th scope="col" class="py-2 pr-3 text-right">Rabat</th>
-                <th scope="col" class="py-2 pr-3 text-right">Wpłacono</th>
-                <th scope="col" class="py-2 pr-3 text-right">Pozostało</th>
-                <th scope="col" class="py-2 pr-3">Status</th>
+                <th v-for="column in paymentColumns" :key="column.key" scope="col" :aria-sort="ariaSort(column.key)"
+                    :class="['py-2 pr-3', column.align, column.key === 'name' ? 'w-[180px] max-w-[180px] whitespace-normal' : '']">
+                  <button type="button" class="inline-flex items-center gap-1.5 rounded hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"
+                      :title="`Sortuj: ${column.label} — ${sortKey === column.key && sortDirection === 'asc' ? 'malejąco' : 'rosnąco'}`"
+                      @click="toggleSort(column.key)">
+                    {{ column.label }}<span aria-hidden="true" class="inline-block w-3 text-xs text-slate-500">{{ sortKey === column.key ? (sortDirection === 'asc' ? '↑' : '↓') : '' }}</span>
+                  </button>
+                </th>
                 <th scope="col" class="py-2 pr-8">
                   <div class="flex items-center justify-between gap-3">
                     <span>Akcje</span>
