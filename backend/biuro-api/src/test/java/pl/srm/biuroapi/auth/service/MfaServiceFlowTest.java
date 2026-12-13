@@ -175,11 +175,15 @@ class MfaServiceFlowTest {
         assertTrue(enabled.mfaEnabled());
         assertFalse(enabled.mfaEnrolled());
 
+        String challengeBeforeMfaReset = auth.login(username, PASSWORD, null).response().challengeToken();
         createActiveMfaArtifacts();
         var reset = accountManagement.resetMfa(administrator, accountId, enabled.version());
         assertTrue(reset.mfaEnabled());
         assertFalse(reset.mfaEnrolled());
         assertMfaArtifactsRevoked();
+        var staleSetup = assertThrows(ResponseStatusException.class,
+                () -> auth.setupMfa(challengeBeforeMfaReset));
+        assertEquals(401, staleSetup.getStatusCode().value());
 
         createActiveMfaArtifacts();
         var disabled = accountManagement.update(administrator, accountId, reset.version(), reset.displayName(),
@@ -190,17 +194,26 @@ class MfaServiceFlowTest {
 
         var reenabled = accountManagement.update(administrator, accountId, disabled.version(), disabled.displayName(),
                 true, true, Set.of(AccountRole.OPERATOR), Set.of());
+        String challengeBeforePasswordReset = auth.login(username, PASSWORD, null).response().challengeToken();
         createActiveMfaArtifacts();
         var passwordReset = accountManagement.resetPassword(administrator, accountId, reenabled.version(),
                 "Temporary-reset-password-123");
         assertTrue(passwordReset.mfaEnabled());
         assertMfaArtifactsRevoked();
+        var stalePasswordSetup = assertThrows(ResponseStatusException.class,
+                () -> auth.setupMfa(challengeBeforePasswordReset));
+        assertEquals(401, stalePasswordSetup.getStatusCode().value());
 
+        String challengeBeforeDeactivation = auth.login(username, "Temporary-reset-password-123", null)
+                .response().challengeToken();
         createActiveMfaArtifacts();
         var deactivated = accountManagement.update(administrator, accountId, passwordReset.version(),
                 passwordReset.displayName(), false, true, Set.of(AccountRole.OPERATOR), Set.of());
         assertFalse(deactivated.active());
         assertMfaArtifactsRevoked();
+        var staleDeactivationSetup = assertThrows(ResponseStatusException.class,
+                () -> auth.setupMfa(challengeBeforeDeactivation));
+        assertEquals(401, staleDeactivationSetup.getStatusCode().value());
     }
 
     @Test

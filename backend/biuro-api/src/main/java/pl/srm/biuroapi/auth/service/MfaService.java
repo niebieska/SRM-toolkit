@@ -56,8 +56,7 @@ public class MfaService {
     @Transactional
     public Setup setup(String challengeToken) {
         requireEncryptionKey();
-        Challenge challenge = lockChallenge(challengeToken);
-        AccountCredentials account = accounts.lockById(challenge.accountId()).orElseThrow(MfaService::invalidChallenge);
+        AccountCredentials account = lockAccountAndChallenge(challengeToken);
         if (!account.active() || !account.mfaEnabled() || account.mfaSecretEnc() != null)
             throw invalidChallenge();
         String secret = account.mfaPendingSecretEnc() == null ? crypto.newTotpSecret() : crypto.decrypt(account.mfaPendingSecretEnc());
@@ -70,8 +69,7 @@ public class MfaService {
 
     @Transactional(noRollbackFor = InvalidMfaException.class)
     public AuthOutcome verify(String challengeToken, String code, String previousDeviceToken, String userAgent) {
-        Challenge challenge = lockChallenge(challengeToken);
-        AccountCredentials account = accounts.lockById(challenge.accountId()).orElseThrow(MfaService::invalidChallenge);
+        AccountCredentials account = lockAccountAndChallenge(challengeToken);
         if (!account.active() || !account.mfaEnabled()) throw invalidChallenge();
         boolean enrolling = account.mfaSecretEnc() == null;
         String encrypted = enrolling ? account.mfaPendingSecretEnc() : account.mfaSecretEnc();
@@ -102,8 +100,7 @@ public class MfaService {
 
     @Transactional(noRollbackFor = InvalidMfaException.class)
     public AuthOutcome recover(String challengeToken, String recoveryCode) {
-        Challenge challenge = lockChallenge(challengeToken);
-        AccountCredentials account = accounts.lockById(challenge.accountId()).orElseThrow(MfaService::invalidChallenge);
+        AccountCredentials account = lockAccountAndChallenge(challengeToken);
         if (!account.active() || !account.mfaEnabled() || account.mfaSecretEnc() == null || account.mfaPukHash() == null
                 || recoveryCode == null || !java.security.MessageDigest.isEqual(
                 account.mfaPukHash().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
@@ -165,12 +162,22 @@ public class MfaService {
     }
 
     private Challenge lockChallenge(String token) {
-        if (token == null || token.length() > 100) throw invalidChallenge();
         var rows = jdbc.query("SELECT account_id, failed_attempts FROM biuro_mfa_challenge WHERE challenge_hash = ? AND expires_at > ? FOR UPDATE",
                 (rs, row) -> new Challenge(rs.getString("account_id"), rs.getInt("failed_attempts")),
                 crypto.hash(token), Timestamp.from(clock.instant()));
         if (rows.isEmpty() || rows.getFirst().failedAttempts() >= 5) throw invalidChallenge();
         return rows.getFirst();
+    }
+
+    private AccountCredentials lockAccountAndChallenge(String token) {
+        if (token == null || token.length() > 100) throw invalidChallenge();
+        var accountIds = jdbc.query("SELECT account_id FROM biuro_mfa_challenge WHERE challenge_hash = ? AND expires_at > ? AND failed_attempts < 5",
+                (rs, row) -> rs.getString("account_id"), crypto.hash(token), Timestamp.from(clock.instant()));
+        if (accountIds.isEmpty()) throw invalidChallenge();
+        AccountCredentials account = accounts.lockById(accountIds.getFirst()).orElseThrow(MfaService::invalidChallenge);
+        Challenge challenge = lockChallenge(token);
+        if (!account.id().equals(challenge.accountId())) throw invalidChallenge();
+        return account;
     }
 
     private void failedAttempt(String token) {
