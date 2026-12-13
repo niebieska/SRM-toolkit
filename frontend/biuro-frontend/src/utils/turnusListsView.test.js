@@ -15,15 +15,15 @@ source = source.replace(/from '([^']+)'/g, (match, path) => {
   return path.startsWith('.') ? `from '${new URL(path.endsWith('.js') ? path : path + '.js', file).href}'` : match
 })
 source = source.replace('__expose();', '').replace('return __returned__',
-  '__expose({ data, error, loading, groups, group, search, sort, sortKey, direction, numberRows, selectedView, customColumns, selectView, setColumn, clearFilters, load, exportList, exportFormat, exportCount, exporting, exportError, exportSuccess }); return __returned__')
+  '__expose({ data, error, loading, groups, participantSummary, group, search, sort, sortKey, direction, numberRows, selectedView, customColumns, selectView, setColumn, clearFilters, load, exportList, exportFormat, exportCount, exporting, exportError, exportSuccess }); return __returned__')
 const View = (await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default
 View.render = () => null // Setup/watchers are exercised; visual acceptance is separate.
 const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null,
   nextSibling: () => null, createText: () => ({}), setText() {}, createElement: () => ({}), patchProp() {}, setElementText() {} })
 const settle = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
 const body = code => ({ turnus: { turnusCode: code, turnusName: 'Turnus', startDate: '2027-01-17' }, entries: [
-  { person: { registrationCode: 'P1', registrationType: 'PARTICIPANT', firstName: 'Anna', lastName: 'Nowak', minor: true }, age: 17 },
-  { person: { registrationCode: 'S1', registrationType: 'STAFF', firstName: 'Jan', lastName: 'Kowalski', role: 'animator', minor: false }, age: 22, roleLabel: 'Animator' },
+  { person: { registrationCode: 'P1', registrationType: 'PARTICIPANT', firstName: 'Anna', lastName: 'Nowak', gender: 'female', minor: true }, age: 17 },
+  { person: { registrationCode: 'S1', registrationType: 'STAFF', firstName: 'Jan', lastName: 'Kowalski', gender: 'male', role: 'animator', minor: false }, age: 22, roleLabel: 'Animator' },
 ] })
 const response = value => ({ ok: true, json: async () => value })
 function mount(isOperator = true) {
@@ -45,24 +45,31 @@ test('loads with operator credentials; separates groups and filters without addi
   const { app, view } = mount()
   try {
     await settle()
+    assert.equal(view.selectedView, 'onsite')
+    assert.deepEqual(view.participantSummary, { total: 1, female: 1, male: 0 })
     assert.equal(view.groups.length, 2)
     assert.equal(view.groups[0].rows[0].person.registrationType, 'PARTICIPANT')
     assert.equal(view.groups[1].rows[0].person.registrationType, 'STAFF')
     for (const group of view.groups) {
       const keys = group.columns.map(column => column.key)
-      assert.ok(keys.includes('pesel'))
-      assert.ok(keys.includes('address'))
       assert.ok(keys.includes('contactPhone'))
       assert.ok(!keys.includes('gender'))
       assert.ok(!keys.includes('guardianPhone'))
       assert.ok(!keys.includes('icePhone'))
       assert.equal(group.columns.find(column => column.key === 'personPhone').label, 'Telefon')
     }
+    assert.ok(view.groups[0].columns.some(column => column.key === 'address'))
+    assert.ok(view.groups[0].columns.some(column => column.key === 'age'))
+    assert.ok(!view.groups[1].columns.some(column => ['address', 'age'].includes(column.key)))
+    assert.ok(view.groups[1].columns.some(column => column.key === 'roleLabel'))
     view.search = 'Anna'; await settle()
     assert.equal(view.groups[0].rows.length, 1)
     assert.equal(view.groups[1].rows.length, 0)
     view.clearFilters(); view.group = 'PARTICIPANT'; await settle()
     assert.equal(view.groups.length, 1)
+    view.clearFilters(); view.selectView('general'); await settle()
+    view.selectView('custom'); await settle()
+    view.selectView('insurance'); await settle()
     assert.equal(requests, 1)
   } finally { app.unmount(); globalThis.fetch = previousFetch }
 })
@@ -184,7 +191,7 @@ test('retry preserves the chosen view and columns; a different Turnus resets the
     assert.ok(view.customColumns.includes('pesel'))
     assert.equal(view.search, 'Anna')
     route.params.code = 'T2'; await settle()
-    assert.equal(view.selectedView, 'general')
+    assert.equal(view.selectedView, 'onsite')
     assert.ok(!view.customColumns.includes('gender'))
     assert.equal(view.search, '')
   } finally { app.unmount(); globalThis.fetch = previousFetch }
