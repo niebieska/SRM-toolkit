@@ -95,6 +95,7 @@ test('selected health and staff details are preserved in CSV, XLSX and PDF data'
   const keys = ['chronicConditionDetails', 'dietaryDetails', 'specialNeedsAndAdditionalInfo',
     'birthYear', 'motherName']
   const source = options('custom', keys)
+  source.groups[0].rows[0].person.birthDate = '2011-01-21'
   source.groups[0].rows[0].person.additionalData = { healthDetails: {
     chronicConditionDetails: 'Astma', dietaryDetails: 'Orzechy', specialNeedsDetails: 'Spokojne miejsce',
   } }
@@ -108,7 +109,7 @@ test('selected health and staff details are preserved in CSV, XLSX and PDF data'
   const snapshot = createListExport(source)
   const participant = snapshot.sections[0]
   const staff = snapshot.sections[1]
-  assert.deepEqual(participant.rows[0], ['Astma', 'Orzechy', 'Spokojne miejsce'])
+  assert.deepEqual(participant.rows[0], ['Astma', 'Orzechy', 'Spokojne miejsce', '2011'])
   assert.deepEqual(staff.rows[0], ['Astma kadry', 'Alergia kadry', 'Późniejszy przyjazd', '2000', 'Maria'])
 
   const csv = createCsv(snapshot)

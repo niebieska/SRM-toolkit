@@ -41,7 +41,7 @@ export const availableListColumns = [
 ]
 
 const staffOnlyColumns = new Set([
-  'roleLabel', 'qualifications', 'birthYear', 'motherName', 'fatherName', 'birthSurname',
+  'roleLabel', 'qualifications', 'motherName', 'fatherName', 'birthSurname',
 ])
 
 export const customColumnGroups = [

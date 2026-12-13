@@ -47,6 +47,10 @@ test('custom columns expose health details and staff-only family and role fields
   assert.equal(listValue(staff, 'birthYear'), '2000')
   assert.equal(listValue(staff, 'specialNeedsAndAdditionalInfo'), 'Późniejszy przyjazd')
   assert.ok(customColumnGroups.find(group => group.key === 'staff').columns.some(column => column.key === 'roleLabel'))
+  assert.ok(customColumnGroups.find(group => group.key === 'common').columns.some(column => column.key === 'birthYear'))
+  assert.ok(!customColumnGroups.find(group => group.key === 'staff').columns.some(column => column.key === 'birthYear'))
+  assert.deepEqual(columnsForList('custom', ['birthYear'], 'PARTICIPANT').map(column => column.key), ['birthYear'])
+  assert.deepEqual(columnsForList('custom', ['birthYear'], 'STAFF').map(column => column.key), ['birthYear'])
   assert.equal(listValue({ ...rows[0], person: { ...rows[0].person, additionalData: null } }, 'dietaryDetails'), null)
 })
 test('validates selected Turnus, empty lists, group values and age fields', () => {
