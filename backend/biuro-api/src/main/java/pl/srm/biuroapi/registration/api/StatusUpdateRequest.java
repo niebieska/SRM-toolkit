@@ -4,6 +4,10 @@ import jakarta.validation.constraints.NotBlank;
 
 public record StatusUpdateRequest(
         @NotBlank String status,
-        String rejectionReason
+        String rejectionReason,
+        String notificationVariant
 ) {
+    public StatusUpdateRequest(String status, String rejectionReason) {
+        this(status, rejectionReason, null);
+    }
 }

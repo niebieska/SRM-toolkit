@@ -10,10 +10,10 @@ zgłoszenia i informacje o wybranym turnusie. Nie oznacza zaakceptowania zgłosz
 
 | Typ zgłoszenia | Odbiorcy | Zawartość |
 |---|---|---|
-| Uczestnik pełnoletni | Uczestnik | Potwierdzenie otrzymania zgłoszenia, kod zgłoszenia i dane turnusu. |
-| Uczestnik niepełnoletni | Opiekun | Potwierdzenie zgłoszenia uczestnika, kod zgłoszenia i dane turnusu. Wiadomość nie jest kierowana do uczestnika. |
-| Kadra pełnoletnia | Członek kadry | Potwierdzenie otrzymania zgłoszenia, kod zgłoszenia, dane turnusu oraz czytelna nazwa roli i podroli. |
-| Kadra niepełnoletnia | Członek kadry i opiekun — osobna wiadomość do każdego adresu | To samo potwierdzenie, z nazwą roli i podroli. |
+| Uczestnik pełnoletni | Uczestnik | Potwierdzenie otrzymania zgłoszenia, kod zgłoszenia i dane turnusu; informacja, że dane do zaliczki przyjdą w kolejnej wiadomości. |
+| Uczestnik niepełnoletni | Opiekun | Potwierdzenie zgłoszenia uczestnika, kod zgłoszenia, dane turnusu i informacja o kolejnej wiadomości z danymi do zaliczki. Wiadomość nie jest kierowana do uczestnika. |
+| Kadra pełnoletnia | Członek kadry | Potwierdzenie otrzymania zgłoszenia, kod zgłoszenia, dane turnusu oraz czytelna nazwa roli i podroli. Informacja o kolejnej wiadomości z danymi do zaliczki jest dodawana tylko dla kandydata na animatora. |
+| Kadra niepełnoletnia | Członek kadry i opiekun — osobna wiadomość do każdego adresu | To samo potwierdzenie, z nazwą roli i podroli; informacja o zaliczce tylko dla kandydata na animatora. |
 
 Wybór odbiorcy zależy od zapisanego oznaczenia pełnoletności zgłoszenia. W
 publicznym formularzu jest ono obliczane w chwili składania zgłoszenia.
@@ -38,12 +38,18 @@ trafia do opiekuna.
 | Status | Informacja w wiadomości |
 |---|---|
 | `NEW` — Nowe | Status początkowy. Przy zapisie wysyłane jest potwierdzenie złożenia zgłoszenia opisane wyżej; nie jest to wiadomość o decyzji. |
-| `ACCEPTED` — Zaakceptowane | Informacja o akceptacji. Uczestnik otrzymuje instrukcje zaliczki, jeśli są skonfigurowane. Kadra otrzymuje je tylko wtedy, gdy zgłoszona rola lub podrola ma kod `kandydat_na_animatora`; pozostała kadra dostaje podziękowanie za gotowość do przyjazdu. W odpowiednich przypadkach wiadomość zawiera też link do karty uczestnictwa: dla niepełnoletnich oraz dla pełnoletnich uczestników, jeśli włączono kartę dla dorosłych. |
-| `WAITLIST` — Lista rezerwowa | Informacja o wpisaniu na listę rezerwową i że organizator skontaktuje się, jeśli zwolni się miejsce. |
+| `ACCEPTED` — Zaakceptowane | Przy pierwszej akceptacji uczestnik i płatny kandydat na animatora otrzymują dane do wpłaty zaliczki z terminem 7 dni, jeśli dane są skonfigurowane; w przeciwnym razie wiadomość informuje, że dane zostaną przekazane osobno. Akceptacja z listy rezerwowej dla osoby objętej opłatą wysyła wariant po wpłacie: bez ponowienia danych do przelewu. Oba warianty informują o późniejszym rozesłaniu informacji organizacyjnych. Pozostała kadra otrzymuje podziękowanie za gotowość do przyjazdu. W odpowiednich przypadkach wiadomość zawiera też link do karty uczestnictwa. |
+| `WAITLIST` — Lista rezerwowa | Operator wybiera powód. Przy braku miejsc wysyłana jest dotychczasowa informacja o rezerwie. Przy braku zaliczki wiadomość wyjaśnia podstawę wpisania na listę i prosi o wcześniejszy kontakt z biurem. |
 | `REJECTED` — Odrzucone | Informacja o odrzuceniu. Powód odrzucenia jest dołączany, jeśli został podany. |
 
 `NEW` nie jest dozwolonym celem operacji zmiany statusu. Jest uwzględnione w
 tabeli, ponieważ jest statusem początkowym zgłoszenia.
+
+Wariant wiadomości po wpłacie jest wybierany przez operatora akcją akceptacji
+zgłoszenia z listy rezerwowej. Aplikacja nie weryfikuje przy tym wpłaty w
+rejestrze Wpłat. Nie wprowadzono nowego statusu ani zmian w schemacie bazy.
+Stopka e-maila nie zawiera numeru telefonu Biura; pozostałe dane kontaktowe i
+odnośniki pozostają.
 
 ## Ważne ograniczenia
 

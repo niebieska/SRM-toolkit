@@ -108,8 +108,15 @@ public class RegistrationManagementService {
     }
 
     public RegistrationSummaryResponse updateStatus(String code, StatusUpdateRequest request) {
+        String status = request.status() == null ? "" : request.status().trim().toUpperCase();
+        String variant = request.notificationVariant();
+        if (variant != null && !("WAITLIST".equals(status) && "WAITLIST_NO_DEPOSIT".equals(variant))
+                && !("ACCEPTED".equals(status) && "ACCEPTED_AFTER_DEPOSIT".equals(variant))) {
+            throw new RegistrationException("INVALID_NOTIFICATION_VARIANT",
+                    "Wybrany wariant wiadomości nie pasuje do zmiany statusu.");
+        }
         Registration updated = statusService.updateStatus(code, request);
-        notificationService.sendStatusUpdate(updated);
+        notificationService.sendStatusUpdate(updated, request.notificationVariant());
         return toSummary(updated);
     }
 

@@ -105,8 +105,22 @@ class RegistrationManagementServiceTest {
 
         var order = inOrder(statusService, notificationService);
         order.verify(statusService).updateStatus("REG-P-ZAGLE26T1-1", request);
-        order.verify(notificationService).sendStatusUpdate(registration);
+        order.verify(notificationService).sendStatusUpdate(registration, null);
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    void forwardsWaitlistNotificationVariantToEmailService() {
+        Registration registration = new Registration("REG-P-ZAGLE26T1-1", "PARTICIPANT", "ZAGLE26T1", "hash",
+                false, "WAITLIST", null, "{}", LocalDateTime.of(2026, 5, 1, 10, 0), LocalDateTime.now());
+        StatusUpdateRequest request = new StatusUpdateRequest("WAITLIST", null, "actor-id", "operator",
+                "WAITLIST_NO_DEPOSIT");
+        when(statusService.updateStatus("REG-P-ZAGLE26T1-1", request)).thenReturn(registration);
+
+        service.updateStatus("REG-P-ZAGLE26T1-1", request);
+
+        verify(statusService).updateStatus("REG-P-ZAGLE26T1-1", request);
+        verify(notificationService).sendStatusUpdate(registration, "WAITLIST_NO_DEPOSIT");
     }
     @Test
     void rejectsUnknownStatus() {
