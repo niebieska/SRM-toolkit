@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { updateRegistrationStatus } from '../api/registrationApi'
+import { defaultWaitlistReason, notificationVariantFor, requiresDeposit } from '../utils/notificationVariant'
 
 const props = defineProps({
   registration: {
@@ -27,12 +28,7 @@ const emit = defineEmits(['close', 'updated'])
 const authStore = useAuthStore()
 const rejectionReason = ref('')
 const selectedReasons = ref([])
-const requiresDeposit = registration => registration.registrationType === 'PARTICIPANT'
-  || registration.role === 'kandydat_na_animatora'
-  || registration.subrole === 'kandydat_na_animatora'
-const waitlistReason = ref(props.action === 'WAITLIST'
-  && props.registration.status === 'ACCEPTED'
-  && requiresDeposit(props.registration) ? 'NO_DEPOSIT' : 'CAPACITY')
+const waitlistReason = ref(defaultWaitlistReason(props.action, props.registration))
 const acceptanceEmail = ref('DEPOSIT_REQUIRED')
 const loading = ref(false)
 const errorMessage = ref('')
@@ -103,11 +99,12 @@ async function confirm() {
     return
   }
 
-  const notificationVariant = props.action === 'WAITLIST' && depositRequired.value && waitlistReason.value === 'NO_DEPOSIT'
-    ? 'WAITLIST_NO_DEPOSIT'
-    : acceptedAfterDeposit.value
-      ? 'ACCEPTED_AFTER_DEPOSIT'
-      : undefined
+  const notificationVariant = notificationVariantFor({
+    action: props.action,
+    depositRequired: depositRequired.value,
+    waitlistReason: waitlistReason.value,
+    acceptedAfterDeposit: acceptedAfterDeposit.value,
+  })
   const payload = {
     status: actionConfig.value.status,
     ...(props.action === 'REJECT' ? { rejectionReason: combinedRejectionReason.value } : {}),
