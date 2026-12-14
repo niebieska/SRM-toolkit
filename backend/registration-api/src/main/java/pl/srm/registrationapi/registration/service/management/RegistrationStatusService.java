@@ -58,9 +58,9 @@ public class RegistrationStatusService {
         String variant = request.notificationVariant();
         boolean paidRegistration = requiresDeposit(registration);
         if ("WAITLIST_NO_DEPOSIT".equals(variant)
-                && !("WAITLIST".equals(status) && paidRegistration)) {
+                && !("WAITLIST".equals(status) && "ACCEPTED".equals(previousStatus) && paidRegistration)) {
             throw new RegistrationException("INVALID_NOTIFICATION_VARIANT",
-                    "Wiadomość o braku wpłaty jest dostępna tylko dla zgłoszeń wymagających zaliczki.");
+                    "Wiadomość o braku wpłaty jest dostępna tylko przy przenoszeniu zaakceptowanego zgłoszenia wymagającego zaliczki na listę rezerwową.");
         }
         if ("ACCEPTED_AFTER_DEPOSIT".equals(variant)
                 && !("WAITLIST".equals(previousStatus) && "ACCEPTED".equals(status) && paidRegistration)) {

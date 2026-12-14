@@ -115,7 +115,7 @@ class RegistrationStatusServiceTest {
 
     @Test
     void allowsNoDepositVariantForCandidateAnimator() {
-        Registration registration = registration("NEW", null);
+        Registration registration = registration("ACCEPTED", null);
         registration.setRegistrationType("STAFF");
         registration.setPayload("{\"person\":{},\"role\":\"animator\",\"subrole\":\"kandydat_na_animatora\"}");
         when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
@@ -127,6 +127,20 @@ class RegistrationStatusServiceTest {
         assertEquals("WAITLIST", saved.getStatus());
         verify(repository).save(registration);
         verify(historyRepository).save(any(RegistrationStatusHistory.class));
+    }
+
+    @Test
+    void rejectsNoDepositVariantForNewPaidRegistration() {
+        Registration registration = registration("NEW", null);
+        when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
+
+        RegistrationException exception = assertThrows(RegistrationException.class,
+                () -> service.updateStatus("REG-P-ZAGLE26T1-1",
+                        request("WAITLIST", null, "WAITLIST_NO_DEPOSIT")));
+
+        assertEquals("INVALID_NOTIFICATION_VARIANT", exception.getCode());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(historyRepository);
     }
 
     @Test

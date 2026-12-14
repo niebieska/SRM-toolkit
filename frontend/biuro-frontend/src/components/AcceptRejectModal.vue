@@ -2,7 +2,12 @@
 import { computed, ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { updateRegistrationStatus } from '../api/registrationApi'
-import { defaultWaitlistReason, notificationVariantFor, requiresDeposit } from '../utils/notificationVariant'
+import {
+  defaultAcceptanceEmail,
+  notificationVariantFor,
+  requiresDeposit,
+  waitlistNotificationSummary,
+} from '../utils/notificationVariant'
 
 const props = defineProps({
   registration: {
@@ -28,8 +33,7 @@ const emit = defineEmits(['close', 'updated'])
 const authStore = useAuthStore()
 const rejectionReason = ref('')
 const selectedReasons = ref([])
-const waitlistReason = ref(defaultWaitlistReason(props.action, props.registration))
-const acceptanceEmail = ref('DEPOSIT_REQUIRED')
+const acceptanceEmail = ref(defaultAcceptanceEmail(props.action, props.registration))
 const loading = ref(false)
 const errorMessage = ref('')
 const capacityBlocked = ref(false)
@@ -38,6 +42,7 @@ const personName = computed(() => {
   return [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Brak imienia i nazwiska'
 })
 const depositRequired = computed(() => requiresDeposit(props.registration))
+const waitlistEmailSummary = computed(() => waitlistNotificationSummary(props.action, props.registration))
 const acceptedAfterDeposit = computed(() => props.action === 'ACCEPT'
   && props.registration.status === 'WAITLIST' && depositRequired.value
   && acceptanceEmail.value === 'DEPOSIT_PAID')
@@ -101,8 +106,7 @@ async function confirm() {
 
   const notificationVariant = notificationVariantFor({
     action: props.action,
-    depositRequired: depositRequired.value,
-    waitlistReason: waitlistReason.value,
+    registration: props.registration,
     acceptedAfterDeposit: acceptedAfterDeposit.value,
   })
   const payload = {
@@ -192,18 +196,6 @@ async function addToWaitlist() {
         </div>
       </div>
 
-      <fieldset v-if="action === 'WAITLIST' && depositRequired" class="space-y-2">
-        <legend class="text-sm font-medium">Powód wpisania na listę rezerwową</legend>
-        <label class="flex items-start gap-2 text-sm text-slate-700">
-          <input v-model="waitlistReason" type="radio" value="CAPACITY" class="mt-1" />
-          <span>Brak wolnych miejsc</span>
-        </label>
-        <label class="flex items-start gap-2 text-sm text-slate-700">
-          <input v-model="waitlistReason" type="radio" value="NO_DEPOSIT" class="mt-1" />
-          <span>Brak wpłaty zaliczki</span>
-        </label>
-      </fieldset>
-
       <fieldset v-if="action === 'ACCEPT' && registration.status === 'WAITLIST' && depositRequired" class="space-y-2">
         <legend class="text-sm font-medium">Wariant wiadomości po akceptacji</legend>
         <label class="flex items-start gap-2 text-sm text-slate-700">
@@ -217,7 +209,9 @@ async function addToWaitlist() {
       </fieldset>
 
       <p v-if="!capacityBlocked" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-        {{ acceptedAfterDeposit
+        {{ action === 'WAITLIST'
+          ? waitlistEmailSummary
+          : acceptedAfterDeposit
           ? 'Zgłoszenie zostanie zaakceptowane z użyciem wiadomości o potwierdzeniu po wpłacie zaliczki.'
           : action === 'ACCEPT' && registration.status === 'WAITLIST' && depositRequired
             ? 'Wiadomość będzie zawierała dane do wpłaty zaliczki oraz termin 7 dni.'

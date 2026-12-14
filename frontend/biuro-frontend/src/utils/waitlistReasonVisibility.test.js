@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  defaultWaitlistReason,
+  defaultAcceptanceEmail,
   notificationVariantFor,
   requiresDeposit,
+  usesNoDepositWaitlistVariant,
+  waitlistNotificationSummary,
 } from './notificationVariant.js'
 
 test('only participants and candidate animators require a deposit', () => {
@@ -13,32 +15,46 @@ test('only participants and candidate animators require a deposit', () => {
   assert.equal(requiresDeposit({ registrationType: 'STAFF', role: 'animator', subrole: 'wychowawca' }), false)
 })
 
-test('accepted paid registrations default to the no-deposit waitlist reason', () => {
-  assert.equal(defaultWaitlistReason('WAITLIST', {
-    registrationType: 'PARTICIPANT', status: 'ACCEPTED',
-  }), 'NO_DEPOSIT')
+test('accepted paid registrations use the no-deposit waitlist variant and message', () => {
+  const registration = { registrationType: 'PARTICIPANT', status: 'ACCEPTED' }
+  assert.equal(usesNoDepositWaitlistVariant('WAITLIST', registration), true)
+  assert.equal(notificationVariantFor({ action: 'WAITLIST', registration }), 'WAITLIST_NO_DEPOSIT')
+  assert.equal(waitlistNotificationSummary('WAITLIST', registration),
+    'Wariant wiadomości: lista rezerwowa — brak wpłaty zaliczki.')
 })
 
-test('new or non-paying registrations default to the capacity reason', () => {
-  assert.equal(defaultWaitlistReason('WAITLIST', {
-    registrationType: 'PARTICIPANT', status: 'NEW',
-  }), 'CAPACITY')
-  assert.equal(defaultWaitlistReason('WAITLIST', {
+test('new paid registrations use the standard waitlist email for lack of places', () => {
+  const registration = { registrationType: 'PARTICIPANT', status: 'NEW' }
+  assert.equal(usesNoDepositWaitlistVariant('WAITLIST', registration), false)
+  assert.equal(notificationVariantFor({ action: 'WAITLIST', registration }), undefined)
+  assert.equal(waitlistNotificationSummary('WAITLIST', registration),
+    'Wariant wiadomości: lista rezerwowa — brak miejsc.')
+})
+
+test('non-paying accepted staff use the standard waitlist email', () => {
+  const registration = {
     registrationType: 'STAFF', role: 'animator', subrole: 'wychowawca', status: 'ACCEPTED',
-  }), 'CAPACITY')
+  }
+  assert.equal(notificationVariantFor({ action: 'WAITLIST', registration }), undefined)
+  assert.equal(waitlistNotificationSummary('WAITLIST', registration),
+    'Wariant wiadomości: lista rezerwowa — brak miejsc.')
 })
 
-test('the selected reason maps to the matching status-email variant', () => {
-  assert.equal(notificationVariantFor({
-    action: 'WAITLIST', depositRequired: true, waitlistReason: 'NO_DEPOSIT',
-  }), 'WAITLIST_NO_DEPOSIT')
-  assert.equal(notificationVariantFor({
-    action: 'WAITLIST', depositRequired: true, waitlistReason: 'CAPACITY',
-  }), undefined)
-  assert.equal(notificationVariantFor({
-    action: 'WAITLIST', depositRequired: false, waitlistReason: 'NO_DEPOSIT',
-  }), undefined)
+test('accepting from waitlist after deposit selects the after-deposit email variant', () => {
+  assert.equal(defaultAcceptanceEmail('ACCEPT', {
+    registrationType: 'PARTICIPANT', status: 'WAITLIST',
+  }), 'DEPOSIT_PAID')
   assert.equal(notificationVariantFor({
     action: 'ACCEPT', acceptedAfterDeposit: true,
   }), 'ACCEPTED_AFTER_DEPOSIT')
+  assert.equal(waitlistNotificationSummary('ACCEPT', { status: 'WAITLIST' }), undefined)
+})
+
+test('other acceptance flows default to sending the deposit instructions', () => {
+  assert.equal(defaultAcceptanceEmail('ACCEPT', {
+    registrationType: 'PARTICIPANT', status: 'NEW',
+  }), 'DEPOSIT_REQUIRED')
+  assert.equal(defaultAcceptanceEmail('ACCEPT', {
+    registrationType: 'STAFF', role: 'animator', subrole: 'wychowawca', status: 'WAITLIST',
+  }), 'DEPOSIT_REQUIRED')
 })
