@@ -60,7 +60,10 @@
 
     <hr style="border: none; border-top: 1px solid #ececec; margin: 24px 0;"/>
 
-    <p>
+    <p th:if="${requiresDeposit == 'true'}">
+        Dziękujemy za zgłoszenie! Aktualnie zapoznajemy się z jego treścią. Wkrótce przekażemy informacje dotyczące kolejnych kroków, a dane do wpłaty zaliczki prześlemy w następnej wiadomości.
+    </p>
+    <p th:unless="${requiresDeposit == 'true'}">
         Wkrótce przekażemy informacje dotyczące kolejnych kroków.
     </p>
 
@@ -101,9 +104,6 @@
                     📧
                     <a th:href="|mailto:${contactEmail}|" th:text="${contactEmail}"
                        style="color: #2a5bd7; text-decoration: none;">rekolekcje@scj.pl</a><br/>
-                    📞 <span th:text="${contactPhone}">+48 602 439 696</span>
-                    <br/>
-
                 </p>
 
                 <p style="margin: 0 0 6px 0; font-weight: bold; color: #1d1d1d;">
