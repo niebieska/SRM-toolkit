@@ -27,7 +27,12 @@ const emit = defineEmits(['close', 'updated'])
 const authStore = useAuthStore()
 const rejectionReason = ref('')
 const selectedReasons = ref([])
-const waitlistReason = ref('CAPACITY')
+const requiresDeposit = registration => registration.registrationType === 'PARTICIPANT'
+  || registration.role === 'kandydat_na_animatora'
+  || registration.subrole === 'kandydat_na_animatora'
+const waitlistReason = ref(props.action === 'WAITLIST'
+  && props.registration.status === 'ACCEPTED'
+  && requiresDeposit(props.registration) ? 'NO_DEPOSIT' : 'CAPACITY')
 const acceptanceEmail = ref('DEPOSIT_REQUIRED')
 const loading = ref(false)
 const errorMessage = ref('')
@@ -36,9 +41,7 @@ const personName = computed(() => {
   const person = props.registration.payload?.person || props.registration
   return [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Brak imienia i nazwiska'
 })
-const depositRequired = computed(() => props.registration.registrationType === 'PARTICIPANT'
-  || props.registration.role === 'kandydat_na_animatora'
-  || props.registration.subrole === 'kandydat_na_animatora')
+const depositRequired = computed(() => requiresDeposit(props.registration))
 const acceptedAfterDeposit = computed(() => props.action === 'ACCEPT'
   && props.registration.status === 'WAITLIST' && depositRequired.value
   && acceptanceEmail.value === 'DEPOSIT_PAID')
