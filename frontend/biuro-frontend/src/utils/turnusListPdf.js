@@ -1,8 +1,8 @@
 import { exportSubtitle, exportTimestamp } from './turnusListExportData.js'
 
 const widths = {
-  firstName: 62, lastName: 75, pesel: 70, address: 125, birthDate: 65, gender: 50,
-  age: 26, personPhone: 70, contactPhone: 90, roleLabel: 105, email: 120,
+  rowNumber: 22, firstName: 68, lastName: 82, pesel: 70, address: 160, birthDate: 65, gender: 50,
+  age: 26, personPhone: 70, contactPhone: 90, roleLabel: 125, email: 120,
   contactName: 110, guardianEmail: 120, contactRelation: 85, city: 85,
   qualifications: 140, imageConsent: 90,
 }
@@ -47,19 +47,18 @@ export function createPdfDefinition(model) {
   const content = [
     { text: model.turnus.turnusName, fontSize: 16, bold: true, margin: [0, 0, 0, 5] },
     { text: exportSubtitle(model), fontSize: 10, margin: [0, 0, 0, 4] },
-    { text: `Wygenerowano: ${exportTimestamp(model)} · Liczba osób: ${model.count}`, color: '#475569', margin: [0, 0, 0, 14] },
   ]
   for (const section of model.sections) {
     const columnWidths = sectionWidths(section, layout)
     validateRowHeights(section, columnWidths, layout)
     const heading = [{ text: `${section.label} (${section.rows.length})`, colSpan: section.columns.length,
       bold: true, fontSize: 10, fillColor: '#E2E8F0' }, ...section.columns.slice(1).map(() => ({ text: '' }))]
-    const rows = section.rows.length ? section.rows.map(row => row.map(value => ({ text: String(value), wordBreak: 'break-all' })))
+    const rows = section.rows.length ? section.rows.map(row => row.map(value => ({ text: String(value) })))
       : [[{ text: 'Brak osób.', colSpan: section.columns.length }, ...section.columns.slice(1).map(() => ({ text: '' }))]]
     content.push({
       margin: [0, 0, 0, 14],
       table: { headerRows: 2, keepWithHeaderRows: 1, dontBreakRows: true, widths: columnWidths,
-        body: [heading, section.columns.map(column => ({ text: column.label, bold: true, fillColor: '#F1F5F9', wordBreak: 'break-all' })), ...rows] },
+        body: [heading, section.columns.map(column => ({ text: column.label, bold: true, fillColor: '#F1F5F9' })), ...rows] },
       layout: { hLineWidth: () => 0.4, vLineWidth: () => 0, hLineColor: () => '#CBD5E1',
         paddingLeft: () => cellPadding, paddingRight: () => cellPadding, paddingTop: () => 5, paddingBottom: () => 5 },
     })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { columnsForList, customColumnGroups, filterAndSortList, listValue, validateTurnusLists } from './turnusLists.js'
+import { columnsForList, customColumnGroups, filterAndSortList, genderCounts, listColumnWidth, listValue, validateTurnusLists } from './turnusLists.js'
 
 const row = (code, type, firstName, lastName, age, role = null) => ({
   person: { registrationCode: code, registrationType: type, firstName, lastName, gender: 'female', role, minor: false },
@@ -47,6 +47,10 @@ test('custom columns expose health details and staff-only family and role fields
   assert.equal(listValue(staff, 'birthYear'), '2000')
   assert.equal(listValue(staff, 'specialNeedsAndAdditionalInfo'), 'Późniejszy przyjazd')
   assert.ok(customColumnGroups.find(group => group.key === 'staff').columns.some(column => column.key === 'roleLabel'))
+  assert.ok(customColumnGroups.find(group => group.key === 'common').columns.some(column => column.key === 'birthYear'))
+  assert.ok(!customColumnGroups.find(group => group.key === 'staff').columns.some(column => column.key === 'birthYear'))
+  assert.deepEqual(columnsForList('custom', ['birthYear'], 'PARTICIPANT').map(column => column.key), ['birthYear'])
+  assert.deepEqual(columnsForList('custom', ['birthYear'], 'STAFF').map(column => column.key), ['birthYear'])
   assert.equal(listValue({ ...rows[0], person: { ...rows[0].person, additionalData: null } }, 'dietaryDetails'), null)
 })
 test('validates selected Turnus, empty lists, group values and age fields', () => {
@@ -86,15 +90,32 @@ test('formats complete and partial addresses without undefined or invented value
 
 test('presets select agreed fields and keep staff role/function in the staff section', () => {
   const keys = (view, type = 'PARTICIPANT') => columnsForList(view, [], type).map(column => column.key)
-  assert.deepEqual(keys('insurance'), ['firstName', 'lastName', 'pesel'])
-  assert.deepEqual(keys('insurance', 'STAFF'), ['firstName', 'lastName', 'pesel'])
-  assert.deepEqual(keys('onsite'), ['firstName', 'lastName', 'address', 'age', 'personPhone', 'contactPhone', 'remainingToPay'])
-  assert.deepEqual(keys('onsite', 'STAFF'), ['firstName', 'lastName', 'roleLabel', 'personPhone', 'contactPhone', 'remainingToPay'])
+  assert.deepEqual(keys('insurance'), ['lastName', 'firstName', 'pesel'])
+  assert.deepEqual(keys('insurance', 'STAFF'), ['lastName', 'firstName', 'pesel'])
+  assert.deepEqual(keys('onsite'), ['lastName', 'firstName', 'age', 'address', 'personPhone', 'contactPhone', 'remainingToPay'])
+  assert.deepEqual(keys('onsite', 'STAFF'), ['lastName', 'firstName', 'roleLabel', 'personPhone', 'contactPhone', 'remainingToPay'])
+  for (const view of ['general', 'onsite']) {
+    const columns = keys(view)
+    assert.equal(columns.indexOf('age'), columns.indexOf('firstName') + 1)
+  }
+  const staffGeneralColumns = keys('general', 'STAFF')
+  assert.equal(staffGeneralColumns.indexOf('age'), staffGeneralColumns.indexOf('firstName') + 1)
   assert.ok(!keys('general').includes('gender'))
   for (const view of ['general', 'onsite']) {
     assert.ok(keys(view, 'STAFF').includes('roleLabel'))
     assert.ok(!keys(view).includes('roleLabel'))
   }
+})
+
+test('screen list columns use readable widths for names, age and address', () => {
+  assert.equal(listColumnWidth('lastName'), '140px')
+  assert.equal(listColumnWidth('firstName'), '120px')
+  assert.equal(listColumnWidth('age'), '48px')
+  assert.equal(listColumnWidth('address'), '320px')
+})
+
+test('gender statistics count known female and male values only', () => {
+  assert.deepEqual(genderCounts([rows[0], { person: { gender: 'male' } }, { person: { gender: null } }]), { female: 1, male: 1 })
 })
 
 test('on-site payment balance is displayed in whole PLN and sorts by numeric value', () => {

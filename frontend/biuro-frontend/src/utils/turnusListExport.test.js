@@ -8,10 +8,10 @@ import { createPdfDefinition, PdfLayoutError } from './turnusListPdf.js'
 import { generateListFile, downloadTurnusList } from './turnusListExport.js'
 
 function options(view = 'general', customColumns = []) {
-  const person = { registrationCode: 'P1', registrationType: 'PARTICIPANT', firstName: 'Łucja', lastName: 'Żółć',
+  const person = { registrationCode: 'P1', registrationType: 'PARTICIPANT', firstName: 'Łucja', lastName: 'Żółć', gender: 'female',
     pesel: '00210112345', personPhone: '001234567', minor: true, guardianPhone: '+48 111 222 333', icePhone: 'wrong-contact',
     address: { street: 'Żółta', houseNumber: '2', postalCode: '00-001', city: 'Łódź' }, health: 'not-for-export' }
-  const staff = { ...person, registrationCode: 'S1', registrationType: 'STAFF', firstName: 'Jan', minor: false, icePhone: '009876543' }
+  const staff = { ...person, registrationCode: 'S1', registrationType: 'STAFF', firstName: 'Jan', gender: 'male', minor: false, icePhone: '009876543' }
   return { turnus: { turnusCode: 'T1', turnusName: 'Żagle — próba', startDate: '2027-01-17', endDate: '2027-01-24' },
     viewKey: view, viewLabel: 'Test listy', generatedAt: new Date('2026-10-15T12:00:00Z'), groups: [
       { type: 'PARTICIPANT', label: 'Uczestnicy', columns: columnsForList(view, customColumns, 'PARTICIPANT'), rows: [{ person, age: 16 }] },
@@ -25,14 +25,38 @@ test('snapshot includes only supplied visible rows and columns and does not chan
   const snapshot = createListExport(source)
   assert.equal(snapshot.count, 1)
   assert.equal(snapshot.sections.length, 2)
-  assert.deepEqual(snapshot.sections[0].rows[0], ['Łucja', 'Żółć', '00210112345'])
+  assert.deepEqual(snapshot.sections[0].rows[0], ['Żółć', 'Łucja', '00210112345'])
   assert.ok(!JSON.stringify(snapshot).includes('not-for-export'))
   source.groups[0].rows[0].person.firstName = 'Changed'
   source.groups[0].columns.length = 0
-  assert.equal(snapshot.sections[0].rows[0][0], 'Łucja')
+  assert.equal(snapshot.sections[0].rows[0][1], 'Łucja')
   assert.equal(snapshot.sections[0].columns.length, 3)
   assert.equal(exportFileName(snapshot, 'xlsx'), 'listy_T1_insurance_2026-10-15.xlsx')
   assert.equal(exportFileName({ ...snapshot, generatedAt: '2026-10-15T23:00:00Z' }, 'pdf'), 'listy_T1_insurance_2026-10-16.pdf')
+})
+
+test('numbered export starts at one for each visible group and keeps numbers typed in XLSX', () => {
+  const source = options()
+  const numberColumn = { key: 'rowNumber', label: 'Lp.' }
+  for (const group of source.groups) {
+    group.columns.unshift(numberColumn)
+    group.rows.push({ ...group.rows[0], person: { ...group.rows[0].person, registrationCode: `${group.type}-2` } })
+  }
+
+  const snapshot = createListExport(source)
+
+  assert.deepEqual(snapshot.sections.map(section => section.rows.map(row => row[0])), [[1, 2], [1, 2]])
+  assert.ok(snapshot.sections.every(section => section.columns[0].key === 'rowNumber'))
+  const csv = createCsv(snapshot)
+  assert.ok(csv.startsWith('\uFEFF"Lp.";"Typ osoby";'))
+  assert.ok(csv.includes('"1";"Uczestnik";'))
+  assert.ok(csv.includes('"1";"Kadra";'))
+  const sheets = createWorkbookSheets(snapshot)
+  assert.equal(sheets[0].data[1][0].value, 1)
+  assert.equal(sheets[0].data[1][0].type, Number)
+  const pdf = createPdfDefinition(snapshot)
+  assert.equal(pdf.content[2].table.body[1][0].text, 'Lp.')
+  assert.equal(pdf.content[2].table.body[2][0].text, '1')
 })
 
 test('staff-only selection excludes participants without applicable columns from export count', () => {
@@ -43,6 +67,16 @@ test('staff-only selection excludes participants without applicable columns from
   const source = options('insurance')
   source.groups = [source.groups[1]]
   assert.equal(createListExport(source).sections[0].label, 'Kadra')
+})
+
+test('gender statistics are included only in supported exports containing participants and staff', () => {
+  const supported = createListExport(options('onsite'))
+  assert.deepEqual(supported.genderStatistics, { total: 1, female: 1, male: 0 })
+  assert.equal(createListExport(options('insurance')).genderStatistics, null)
+  assert.equal(createListExport(options('custom', ['qualifications'])).genderStatistics, null)
+  const participantsOnly = options('general')
+  participantsOnly.groups = [participantsOnly.groups[0]]
+  assert.equal(createListExport(participantsOnly).genderStatistics, null)
 })
 
 test('on-site export includes the formatted payment balance for both groups', () => {
@@ -61,6 +95,7 @@ test('selected health and staff details are preserved in CSV, XLSX and PDF data'
   const keys = ['chronicConditionDetails', 'dietaryDetails', 'specialNeedsAndAdditionalInfo',
     'birthYear', 'motherName']
   const source = options('custom', keys)
+  source.groups[0].rows[0].person.birthDate = '2011-01-21'
   source.groups[0].rows[0].person.additionalData = { healthDetails: {
     chronicConditionDetails: 'Astma', dietaryDetails: 'Orzechy', specialNeedsDetails: 'Spokojne miejsce',
   } }
@@ -74,7 +109,7 @@ test('selected health and staff details are preserved in CSV, XLSX and PDF data'
   const snapshot = createListExport(source)
   const participant = snapshot.sections[0]
   const staff = snapshot.sections[1]
-  assert.deepEqual(participant.rows[0], ['Astma', 'Orzechy', 'Spokojne miejsce'])
+  assert.deepEqual(participant.rows[0], ['Astma', 'Orzechy', 'Spokojne miejsce', '2011'])
   assert.deepEqual(staff.rows[0], ['Astma kadry', 'Alergia kadry', 'Późniejszy przyjazd', '2000', 'Maria'])
 
   const csv = createCsv(snapshot)
@@ -86,8 +121,8 @@ test('selected health and staff details are preserved in CSV, XLSX and PDF data'
   assert.deepEqual(sheets[1].data[1].map(cell => cell?.value ?? ''), staff.rows[0])
 
   const pdf = createPdfDefinition(snapshot)
-  assert.deepEqual(pdf.content[3].table.body[2].map(cell => cell.text), participant.rows[0])
-  assert.deepEqual(pdf.content[4].table.body[2].map(cell => cell.text), staff.rows[0])
+  assert.deepEqual(pdf.content[2].table.body[2].map(cell => cell.text), participant.rows[0])
+  assert.deepEqual(pdf.content[3].table.body[2].map(cell => cell.text), staff.rows[0])
 })
 
 test('CSV has BOM consistent headers group type and escaped formula-like text and identifiers', () => {
@@ -95,8 +130,8 @@ test('CSV has BOM consistent headers group type and escaped formula-like text an
   source.groups[0].rows[0].person.firstName = '=1+1'
   source.groups[1].rows[0].person.firstName = 'Jan; "Nowy"\nDruga linia'
   const csv = createCsv(createListExport(source))
-  assert.ok(csv.startsWith('\uFEFF"Typ osoby";"Imię";"Nazwisko";'))
-  assert.ok(csv.includes('"Uczestnik";"\'=1+1"'))
+  assert.ok(csv.startsWith('\uFEFF"Typ osoby";"Nazwisko";"Imię";'))
+  assert.ok(csv.includes('"Uczestnik";"Żółć";"\'=1+1"'))
   assert.ok(csv.includes('"00210112345"'))
   assert.ok(csv.includes('"001234567"'))
   assert.ok(csv.includes('"Jan; ""Nowy""\nDruga linia"'))
@@ -110,6 +145,13 @@ test('XLSX has separate sheets, frozen headers, typed text identifiers and numer
   const snapshot = createListExport(source), sheets = createWorkbookSheets(snapshot)
   assert.deepEqual(sheets.map(sheet => sheet.sheet), ['Uczestnicy', 'Kadra'])
   assert.equal(sheets[0].stickyRowsCount, 1)
+  const lastNameIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'lastName')
+  const ageColumnIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'age')
+  const addressIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'address')
+  assert.equal(sheets[0].columns[lastNameIndex].width, 22)
+  assert.equal(sheets[0].columns[ageColumnIndex].width, 8)
+  assert.equal(sheets[0].columns[addressIndex].width, 40)
+  assert.equal(sheets[0].data[1][addressIndex].wrap, true)
   for (const key of ['pesel', 'personPhone']) {
     const index = snapshot.sections[0].columns.findIndex(column => column.key === key)
     assert.equal(sheets[0].data[1][index].type, String)
@@ -118,8 +160,9 @@ test('XLSX has separate sheets, frozen headers, typed text identifiers and numer
   }
   const ageIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'age')
   assert.equal(sheets[0].data[1][ageIndex].type, Number)
-  assert.equal(sheets[0].data[1][0].value, '=1+1')
-  assert.equal(sheets[0].data[1][0].type, String)
+  const firstNameIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'firstName')
+  assert.equal(sheets[0].data[1][firstNameIndex].value, '=1+1')
+  assert.equal(sheets[0].data[1][firstNameIndex].type, String)
 })
 
 test('PDF keeps all selected columns, repeated section/column headings and non-splitting rows', () => {
@@ -127,7 +170,12 @@ test('PDF keeps all selected columns, repeated section/column headings and non-s
   const pdf = createPdfDefinition(snapshot)
   assert.equal(pdf.pageOrientation, 'landscape')
   assert.equal(pdf.defaultStyle.font, 'Roboto')
-  for (const [index, section] of pdf.content.slice(3).entries()) {
+  assert.equal(pdf.content[1].text, 'T1 · 17.01.2027 – 24.01.2027 · Liczba osób: 2 · Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
+  assert.ok(pdf.content.every(item => !JSON.stringify(item).includes('Wygenerowano')))
+  const addressIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'address')
+  assert.ok(pdf.content[2].table.widths[addressIndex] >= 160)
+  assert.equal(pdf.content[2].table.body[2][addressIndex].wordBreak, undefined)
+  for (const [index, section] of pdf.content.slice(2).entries()) {
     assert.equal(section.table.headerRows, 2)
     assert.equal(section.table.dontBreakRows, true)
     assert.equal(section.table.body[1].length, snapshot.sections[index].columns.length)

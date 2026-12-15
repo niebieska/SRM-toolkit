@@ -13,11 +13,15 @@ export function createCsv(model) {
       if (!columns.some(item => item.key === column.key)) columns.push(column)
     }
   }
-  const lines = [[csvCell('Typ osoby'), ...columns.map(column => csvCell(column.label))].join(';')]
+  const rowNumberColumn = columns.find(column => column.key === 'rowNumber')
+  const dataColumns = columns.filter(column => column.key !== 'rowNumber')
+  const lines = [[...(rowNumberColumn ? [csvCell(rowNumberColumn.label)] : []), csvCell('Typ osoby'),
+    ...dataColumns.map(column => csvCell(column.label))].join(';')]
   for (const section of model.sections) {
     const indexes = new Map(section.columns.map((column, index) => [column.key, index]))
     for (const row of section.rows) {
-      lines.push([csvCell(section.type === 'STAFF' ? 'Kadra' : 'Uczestnik'), ...columns.map(column => {
+      lines.push([...(rowNumberColumn ? [csvCell(row[indexes.get('rowNumber')])] : []),
+        csvCell(section.type === 'STAFF' ? 'Kadra' : 'Uczestnik'), ...dataColumns.map(column => {
         const index = indexes.get(column.key)
         return csvCell(index === undefined ? '' : row[index])
       })].join(';'))
