@@ -15,6 +15,27 @@ test('only participants and candidate animators require a deposit', () => {
   assert.equal(requiresDeposit({ registrationType: 'STAFF', role: 'animator', subrole: 'wychowawca' }), false)
 })
 
+test('candidate animator is recognized in summary and registration detail payloads', () => {
+  assert.equal(requiresDeposit({
+    registrationType: 'STAFF',
+    payload: { role: 'animator', subrole: 'kandydat_na_animatora' },
+  }), true)
+  assert.equal(requiresDeposit({
+    registrationType: 'STAFF',
+    payload: { staff: { role: 'animator', subrole: 'kandydat_na_animatora' } },
+  }), true)
+  assert.equal(requiresDeposit({
+    registrationType: 'STAFF',
+    role: 'animator',
+    subrole: 'kandydat_na_animatora',
+    payload: { role: 'animator', subrole: 'wychowawca' },
+  }), true)
+  assert.equal(requiresDeposit({
+    registrationType: 'STAFF',
+    payload: { role: 'animator', subrole: 'wychowawca' },
+  }), false)
+})
+
 test('accepted paid registrations use the no-deposit waitlist variant and message', () => {
   const registration = { registrationType: 'PARTICIPANT', status: 'ACCEPTED' }
   assert.equal(usesNoDepositWaitlistVariant('WAITLIST', registration), true)

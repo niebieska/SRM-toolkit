@@ -1,7 +1,15 @@
 export function requiresDeposit(registration) {
-  return registration.registrationType === 'PARTICIPANT'
-    || registration.role === 'kandydat_na_animatora'
-    || registration.subrole === 'kandydat_na_animatora'
+  if (registration?.registrationType === 'PARTICIPANT') return true
+  if (registration?.registrationType !== 'STAFF') return false
+
+  const payload = registration.payload
+  const role = firstRole(registration.role, payload?.role, payload?.staff?.role)
+  const subrole = firstRole(registration.subrole, payload?.subrole, payload?.staff?.subrole)
+  return role === 'kandydat_na_animatora' || subrole === 'kandydat_na_animatora'
+}
+
+function firstRole(...values) {
+  return values.find(value => typeof value === 'string' && value.trim())?.trim() || ''
 }
 
 export function defaultAcceptanceEmail(action, registration) {

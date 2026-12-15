@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -359,14 +360,14 @@ class RegistrationIntegrityTest {
                     "SELECT COUNT(*) FROM registration_status_history WHERE registration_id = ?",
                     Integer.class, updated.getId()));
             return null;
-        }).when(notificationService).sendStatusUpdate(any(Registration.class));
+        }).when(notificationService).sendStatusUpdate(any(Registration.class), isNull());
 
         managementService.updateStatus(code,
                 new StatusUpdateRequest("ACCEPTED", null, "account-id", "operator"));
 
         assertEquals("ACCEPTED", statusObservedByNotification.get());
         assertEquals(1, historyCountObservedByNotification.get());
-        verify(notificationService).sendStatusUpdate(any(Registration.class));
+        verify(notificationService).sendStatusUpdate(any(Registration.class), isNull());
     }
 
     @Test
