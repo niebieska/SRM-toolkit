@@ -32,7 +32,7 @@ public class RegistrationApiClient {
     private final RestClient restClient;
     private final String registrationApiUrl;
 
-    private record StatusChangePayload(String status, String rejectionReason,
+    private record StatusChangePayload(String status, String rejectionReason, String notificationVariant,
                                        String actorAccountId, String actorUsername) {}
     private record RegistrationChangePayload(Long expectedVersion, java.util.Map<String, Object> changes,
                                              String actorAccountId, String actorUsername) {}
@@ -238,7 +238,7 @@ public class RegistrationApiClient {
         try {
             RegistrationSummary body = restClient.patch()
                     .uri(registrationApiUrl + "/api/registrations/{code}/status", code)
-                    .body(new StatusChangePayload(request.status(), request.rejectionReason(),
+                    .body(new StatusChangePayload(request.status(), request.rejectionReason(), request.notificationVariant(),
                             actorAccountId, actorUsername))
                     .retrieve()
                     .body(RegistrationSummary.class);

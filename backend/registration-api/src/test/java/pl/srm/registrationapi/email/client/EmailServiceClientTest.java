@@ -155,7 +155,7 @@ class EmailServiceClientTest {
         var notifications = new StatusNotificationService(client(Duration.ofSeconds(1)), new ObjectMapper());
         var historyRepository = mock(RegistrationStatusHistoryRepository.class);
         var editHistoryRepository = mock(RegistrationEditHistoryRepository.class);
-        var statusService = new RegistrationStatusService(repository, historyRepository);
+        var statusService = new RegistrationStatusService(repository, historyRepository, new ObjectMapper());
         var service = new RegistrationManagementService(repository, historyRepository,
                 editHistoryRepository, new ObjectMapper(), new PeselHelper(), statusService, notifications);
         assertEquals("ACCEPTED", service.updateStatus("REG-P-T1-1",

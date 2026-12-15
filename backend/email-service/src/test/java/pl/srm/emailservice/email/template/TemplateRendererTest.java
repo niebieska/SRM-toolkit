@@ -17,7 +17,7 @@ class TemplateRendererTest {
 
     private final TemplateRenderer renderer = new TemplateRenderer(templateEngine(), new DefaultResourceLoader(),
             new EmailTemplateProperties("https://example.test/info", "contact@example.test",
-                    "Example Office", "+48 123 456 789", "Example Priest", "+48 987 654 321",
+                    "Example Office", "Example Priest", "+48 987 654 321",
                     "https://example.test/", "example.test", "https://facebook.example.test/", "facebook.example.test",
                     "https://instagram.example.test/", "instagram.example.test", ADULT_URL, false, MINOR_URL,
                     "11 1111 1111 1111 1111 1111 1111", "500 zł"));
@@ -71,7 +71,7 @@ class TemplateRendererTest {
             assertTrue(html.contains("Example Office"));
             assertTrue(html.contains("Example Priest"));
             assertTrue(html.contains("contact@example.test"));
-            assertTrue(html.contains("+48 123 456 789"));
+            assertFalse(html.contains("+48 123 456 789"));
             assertTrue(html.contains("+48 987 654 321"));
             assertTrue(html.contains("href=\"https://example.test/\""));
             assertTrue(html.contains("example.test</span>"));
@@ -97,7 +97,7 @@ class TemplateRendererTest {
     void acceptedParticipantWithoutPaymentConfigurationDoesNotShowPlaceholderDetails() {
         TemplateRenderer rendererWithoutPayment = new TemplateRenderer(templateEngine(), new DefaultResourceLoader(),
                 new EmailTemplateProperties("https://example.test/info", "contact@example.test",
-                        "Example Office", "+48 123 456 789", "Example Priest", "+48 987 654 321",
+                        "Example Office", "Example Priest", "+48 987 654 321",
                         "https://example.test/", "example.test", "https://facebook.example.test/", "facebook.example.test",
                         "https://instagram.example.test/", "instagram.example.test", ADULT_URL, false, MINOR_URL,
                         "", ""));
@@ -106,9 +106,34 @@ class TemplateRendererTest {
                 "status", "ACCEPTED", "registrationType", "PARTICIPANT",
                 "includeParticipantCard", "false", "isMinor", "false"));
 
-        assertTrue(html.contains("Szczegóły dotyczące wpłaty zaliczki przekażemy osobno."));
+        assertTrue(html.contains("Prosimy o wpłatę zaliczki w ciągu kolejnych 7 dni. Szczegóły dotyczące wpłaty przekażemy osobno."));
         assertFalse(html.contains("Dane do przelewu"));
         assertFalse(html.contains("11 1111 1111 1111 1111 1111 1111"));
+        assertFalse(html.contains("500 zł"));
+    }
+
+    @Test
+    void noDepositWaitlistVariantExplainsTheDepositDeadlineOnlyForPayingRegistrations() {
+        String participant = renderer.render("status-update", Map.of(
+                "status", "WAITLIST", "registrationType", "PARTICIPANT",
+                "notificationVariant", "WAITLIST_NO_DEPOSIT"));
+        String freeStaff = renderer.render("status-update", Map.of(
+                "status", "WAITLIST", "registrationType", "STAFF",
+                "requiresDeposit", "false", "notificationVariant", "WAITLIST_NO_DEPOSIT"));
+
+        assertTrue(participant.contains("ponieważ w terminie określonym w regulaminie zapisów nie odnotowano wpłaty zaliczki"));
+        assertTrue(freeStaff.contains("Zgłoszenie zostało wpisane na listę rezerwową. Skontaktujemy się, jeśli zwolni się miejsce."));
+        assertFalse(freeStaff.contains("nie odnotowano wpłaty zaliczki"));
+    }
+
+    @Test
+    void acceptanceAfterDepositVariantShowsOrganizationalInformationWithoutTransferDetails() {
+        String html = renderer.render("status-update", Map.of(
+                "status", "ACCEPTED", "registrationType", "STAFF", "requiresDeposit", "true",
+                "notificationVariant", "ACCEPTED_AFTER_DEPOSIT"));
+
+        assertTrue(html.contains("Zgłoszenie zostało zaakceptowane. Przed rozpoczęciem turnusu zostaną rozesłane szczegółowe informacje organizacyjne"));
+        assertFalse(html.contains("Dane do przelewu"));
         assertFalse(html.contains("500 zł"));
     }
 

@@ -180,6 +180,13 @@ public class BiuroRegistrationController {
         if ("REJECTED".equals(status) && (request.rejectionReason() == null || request.rejectionReason().trim().isEmpty())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Powód odrzucenia jest wymagany");
         }
+
+        String variant = request.notificationVariant();
+        if (variant != null && !("WAITLIST".equals(status) && "WAITLIST_NO_DEPOSIT".equals(variant))
+                && !("ACCEPTED".equals(status) && "ACCEPTED_AFTER_DEPOSIT".equals(variant))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Wybrany wariant wiadomości nie pasuje do zmiany statusu.");
+        }
     }
 
     private boolean matches(String filterValue, String value) {

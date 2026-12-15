@@ -7,7 +7,6 @@ public record EmailTemplateProperties(
         String infoUrl,
         String contactEmail,
         String biuroName,
-        String contactPhone,
         String priestName,
         String priestPhone,
         String websiteUrl,

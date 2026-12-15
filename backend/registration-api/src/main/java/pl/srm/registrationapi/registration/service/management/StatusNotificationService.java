@@ -28,6 +28,10 @@ public class StatusNotificationService {
     }
 
     public void sendStatusUpdate(Registration registration) {
+        sendStatusUpdate(registration, null);
+    }
+
+    public void sendStatusUpdate(Registration registration, String notificationVariant) {
         try {
             JsonNode root = objectMapper.readTree(registration.getPayload());
             JsonNode person = root.path("person");
@@ -37,6 +41,7 @@ public class StatusNotificationService {
             variables.put("registeredName", registeredName);
             variables.put("registrationCode", registration.getRegistrationCode());
             variables.put("status", registration.getStatus());
+            variables.put("notificationVariant", notificationVariant == null ? "" : notificationVariant);
             variables.put("statusLabel", statusLabel(registration.getStatus()));
             variables.put("registrationType", registration.getRegistrationType());
             variables.put("requiresDeposit", Boolean.toString(requiresDeposit(registration, root)));
