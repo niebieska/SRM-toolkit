@@ -7,7 +7,7 @@ import { fetchTurnuses } from '../api/turnusApi'
 import { fetchPaymentRegister, addRegistrationPayment, addRegistrationRefund, editRegistrationPayment, setRegistrationDiscount, settleRegistrationPayments } from '../api/registrationApi'
 import { hasPaymentHistory, isPaymentEligible, paymentBalance, paymentStatus, paymentTotal, refundableTotal } from '../utils/demoPayments'
 import { filterPaymentRowsForActiveTurnuses, filterTurnusesToActive, normalizeActiveTurnusFilter, sortPaymentRegistrations } from '../utils/paymentRegisterView.js'
-import { shouldShowDepositNotification } from '../utils/paymentNotification'
+import { resolvePaymentLabel, shouldShowDepositNotification } from '../utils/paymentNotification'
 
 const route = useRoute()
 const router = useRouter()
@@ -67,6 +67,7 @@ const visibleRegistrations = computed(() => sortPaymentRegistrations(filteredReg
 const hasActiveFilters = computed(() => Boolean(statusFilter.value || registrationTypeFilter.value || turnusFilter.value || search.value))
 const editingPayment = computed(() => selectedRegistration.value?.payments.find(item => item.id === editingPaymentId.value) || null)
 const paymentForm = reactive({ date: today(), amount: '', method: 'Przelew', label: '', customLabel: '', note: '', reason: '' })
+const resolvedPaymentLabel = computed(() => resolvePaymentLabel(paymentForm))
 const discountForm = reactive({ amount: '', description: '' })
 const paymentColumns = [
   { key: 'registrationCode', label: 'Kod zgłoszenia' },
@@ -225,7 +226,7 @@ async function savePayment() {
   if (saving.value) return
   if (!selectedRegistration.value) return
   const amount = Number(paymentForm.amount)
-  const paymentLabel = paymentForm.label === 'CUSTOM' ? paymentForm.customLabel.trim() : paymentForm.label
+  const paymentLabel = resolvedPaymentLabel.value
   if (!paymentForm.date || !Number.isFinite(amount) || amount <= 0) {
     formError.value = 'Podaj datę i kwotę większą od 0 zł.'
     return
@@ -629,7 +630,7 @@ onBeforeUnmount(() => { requestSequence++ })
                   <input v-model="paymentForm.reason" type="text" maxlength="300" required placeholder="Krótki powód korekty" class="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm focus:ring-2 focus:ring-slate-500" />
                 </label>
               </div>
-              <p v-if="shouldShowDepositNotification(formMode, paymentForm.label)" role="status" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+              <p v-if="shouldShowDepositNotification(formMode, resolvedPaymentLabel)" role="status" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
                 Zapisanie zaliczki spowoduje wysłanie powiadomienia e-mail.
               </p>
               <p v-if="formError" role="alert" class="text-sm text-red-700">{{ formError }}</p>
