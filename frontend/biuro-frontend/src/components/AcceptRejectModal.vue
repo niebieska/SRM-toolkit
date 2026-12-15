@@ -2,6 +2,12 @@
 import { computed, ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { updateRegistrationStatus } from '../api/registrationApi'
+import {
+  defaultAcceptanceEmail,
+  notificationVariantFor,
+  requiresDeposit,
+  waitlistNotificationSummary,
+} from '../utils/notificationVariant'
 
 const props = defineProps({
   registration: {
@@ -27,6 +33,7 @@ const emit = defineEmits(['close', 'updated'])
 const authStore = useAuthStore()
 const rejectionReason = ref('')
 const selectedReasons = ref([])
+const acceptanceEmail = ref(defaultAcceptanceEmail(props.action, props.registration))
 const loading = ref(false)
 const errorMessage = ref('')
 const capacityBlocked = ref(false)
@@ -34,6 +41,11 @@ const personName = computed(() => {
   const person = props.registration.payload?.person || props.registration
   return [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Brak imienia i nazwiska'
 })
+const depositRequired = computed(() => requiresDeposit(props.registration))
+const waitlistEmailSummary = computed(() => waitlistNotificationSummary(props.action, props.registration))
+const acceptedAfterDeposit = computed(() => props.action === 'ACCEPT'
+  && props.registration.status === 'WAITLIST' && depositRequired.value
+  && acceptanceEmail.value === 'DEPOSIT_PAID')
 
 const otherReason = 'Inny powód'
 const predefinedRejectionReasons = computed(() => [
@@ -92,9 +104,16 @@ async function confirm() {
     return
   }
 
-  const payload = props.action === 'REJECT'
-    ? { status: actionConfig.value.status, rejectionReason: combinedRejectionReason.value }
-    : { status: actionConfig.value.status }
+  const notificationVariant = notificationVariantFor({
+    action: props.action,
+    registration: props.registration,
+    acceptedAfterDeposit: acceptedAfterDeposit.value,
+  })
+  const payload = {
+    status: actionConfig.value.status,
+    ...(props.action === 'REJECT' ? { rejectionReason: combinedRejectionReason.value } : {}),
+    ...(notificationVariant ? { notificationVariant } : {}),
+  }
 
   loading.value = true
   try {
@@ -177,8 +196,26 @@ async function addToWaitlist() {
         </div>
       </div>
 
+      <fieldset v-if="action === 'ACCEPT' && registration.status === 'WAITLIST' && depositRequired" class="space-y-2">
+        <legend class="text-sm font-medium">Wariant wiadomości po akceptacji</legend>
+        <label class="flex items-start gap-2 text-sm text-slate-700">
+          <input v-model="acceptanceEmail" type="radio" value="DEPOSIT_REQUIRED" class="mt-1" />
+          <span>Wyślij dane do wpłaty zaliczki</span>
+        </label>
+        <label class="flex items-start gap-2 text-sm text-slate-700">
+          <input v-model="acceptanceEmail" type="radio" value="DEPOSIT_PAID" class="mt-1" />
+          <span>Zaliczka wpłacona — wyślij potwierdzenie po wpłacie</span>
+        </label>
+      </fieldset>
+
       <p v-if="!capacityBlocked" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-        Zmiana statusu spowoduje wysłanie powiadomienia e-mail.
+        {{ action === 'WAITLIST'
+          ? waitlistEmailSummary
+          : acceptedAfterDeposit
+          ? 'Zgłoszenie zostanie zaakceptowane z użyciem wiadomości o potwierdzeniu po wpłacie zaliczki.'
+          : action === 'ACCEPT' && registration.status === 'WAITLIST' && depositRequired
+            ? 'Wiadomość będzie zawierała dane do wpłaty zaliczki oraz termin 7 dni.'
+          : 'Zmiana statusu spowoduje wysłanie powiadomienia e-mail.' }}
       </p>
 
       <p v-if="errorMessage" :role="capacityBlocked ? 'status' : 'alert'"

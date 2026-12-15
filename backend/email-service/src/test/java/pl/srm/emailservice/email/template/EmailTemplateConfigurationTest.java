@@ -20,7 +20,6 @@ class EmailTemplateConfigurationTest {
             assertThat(properties.infoUrl()).isNotBlank();
             assertThat(properties.contactEmail()).isNotBlank();
             assertThat(properties.biuroName()).isNotBlank();
-            assertThat(properties.contactPhone()).isNotBlank();
             assertThat(properties.priestName()).isNotBlank();
             assertThat(properties.priestPhone()).isNotBlank();
             assertThat(properties.websiteUrl()).isNotBlank();
@@ -42,10 +41,4 @@ class EmailTemplateConfigurationTest {
                         .isEqualTo("controlled@example.test"));
     }
 
-    @Test
-    void legacyContactPhoneEnvironmentPropertyRemainsSupported() {
-        runner.withPropertyValues("EMAIL_CONTACT_PHONE=+48 111 222 333").run(context ->
-                assertThat(context.getBean(EmailTemplateProperties.class).contactPhone())
-                        .isEqualTo("+48 111 222 333"));
-    }
 }

@@ -21,6 +21,7 @@ public class RegistrationNotificationService {
     private static final Logger LOGGER = LoggerFactory.getLogger(RegistrationNotificationService.class);
     private static final String PARTICIPANT_TEMPLATE = "registration-confirmation-participant";
     private static final String STAFF_TEMPLATE = "registration-confirmation-staff";
+    private static final String CANDIDATE_ANIMATOR = "kandydat_na_animatora";
     private static final DateTimeFormatter EMAIL_DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     private final EmailServiceClient emailServiceClient;
@@ -70,6 +71,7 @@ public class RegistrationNotificationService {
 
             String staffRole = getStaffRole(root, turnus.staffCatalogue());
             String staffName = fullName(staff, "Nieznana kadra");
+            boolean requiresDeposit = requiresDeposit(root);
 
             sendStaffConfirmation(
                     staff,
@@ -77,7 +79,8 @@ public class RegistrationNotificationService {
                     staffName,
                     staffRole,
                     registrationCode,
-                    turnus
+                    turnus,
+                    requiresDeposit
             );
 
             if (data.isMinor()) {
@@ -90,7 +93,8 @@ public class RegistrationNotificationService {
                         staffName,
                         staffRole,
                         registrationCode,
-                        turnus
+                        turnus,
+                        requiresDeposit
                 );
             }
         } catch (Exception exception) {
@@ -126,7 +130,8 @@ public class RegistrationNotificationService {
                                        String registeredName,
                                        String staffRole,
                                        String registrationCode,
-                                       Turnus turnus) {
+                                       Turnus turnus,
+                                       boolean requiresDeposit) {
         String to = recipient.path("contact").path("email").asText("").trim();
         Map<String, String> variables = new java.util.HashMap<>();
 
@@ -136,6 +141,7 @@ public class RegistrationNotificationService {
         variables.put("staffRole", staffRole);
         variables.put("registrationType", RegistrationType.STAFF.name());
         variables.put("status", RegistrationStatus.NEW.name());
+        variables.put("requiresDeposit", Boolean.toString(requiresDeposit));
         variables.putAll(turnusVariables(turnus));
 
         emailServiceClient.sendEmail(
@@ -143,6 +149,14 @@ public class RegistrationNotificationService {
                 STAFF_TEMPLATE,
                 variables
         );
+    }
+
+    private boolean requiresDeposit(JsonNode root) {
+        String role = root.path("role").asText("").trim();
+        String subrole = root.path("subrole").asText("").trim();
+        if (role.isBlank()) role = root.path("staff").path("role").asText("").trim();
+        if (subrole.isBlank()) subrole = root.path("staff").path("subrole").asText("").trim();
+        return CANDIDATE_ANIMATOR.equals(role) || CANDIDATE_ANIMATOR.equals(subrole);
     }
 
     private String fullName(JsonNode node, String fallback) {

@@ -19,7 +19,7 @@ import static org.mockito.Mockito.*;
 class TemplateRendererSecurityTest {
     private final EmailTemplateProperties properties = new EmailTemplateProperties(
             "https://trusted.example.test/info", "contact@example.test", "Trusted Office",
-            "+48555000111", "Trusted Priest", "+48555000222", "https://trusted.example.test/",
+            "Trusted Priest", "+48555000222", "https://trusted.example.test/",
             "trusted.example.test", "https://trusted.example.test/facebook", "Trusted Facebook",
             "https://trusted.example.test/instagram", "Trusted Instagram",
             "https://trusted.example.test/adult-card.pdf", false,
@@ -36,7 +36,7 @@ class TemplateRendererSecurityTest {
         var renderer = new TemplateRenderer(engine, loader, properties);
         renderer.render("status-update", Map.ofEntries(
                 Map.entry("infoUrl", "untrusted"), Map.entry("biuroName", "untrusted"),
-                Map.entry("contactEmail", "untrusted"), Map.entry("contactPhone", "untrusted"),
+                Map.entry("contactEmail", "untrusted"),
                 Map.entry("priestName", "untrusted"), Map.entry("priestPhone", "untrusted"),
                 Map.entry("websiteUrl", "untrusted"), Map.entry("websiteLabel", "untrusted"),
                 Map.entry("facebookUrl", "untrusted"), Map.entry("facebookLabel", "untrusted"),
@@ -50,7 +50,6 @@ class TemplateRendererSecurityTest {
         assertEquals(properties.infoUrl(), context.getValue().getVariable("infoUrl"));
         assertEquals(properties.biuroName(), context.getValue().getVariable("biuroName"));
         assertEquals(properties.contactEmail(), context.getValue().getVariable("contactEmail"));
-        assertEquals(properties.contactPhone(), context.getValue().getVariable("contactPhone"));
         assertEquals(properties.priestName(), context.getValue().getVariable("priestName"));
         assertEquals(properties.priestPhone(), context.getValue().getVariable("priestPhone"));
         assertEquals(properties.websiteUrl(), context.getValue().getVariable("websiteUrl"));

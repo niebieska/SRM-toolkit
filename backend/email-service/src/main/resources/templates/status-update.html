@@ -30,29 +30,31 @@
 
     <div th:if="${status == 'ACCEPTED'}"
          style="margin: 20px 0; padding: 14px; border-left: 4px solid #2e7d32; background: #f4fff5;">
-        <p th:if="${registrationType == 'PARTICIPANT' and participantPaymentInstructionsConfigured}"
-           style="margin: 0 0 12px 0;">
-            Zgłoszenie zostało zaakceptowane.
-            Aby potwierdzić udział w turnusie, prosimy o wpłatę zaliczki zgodnie z poniższymi danymi.
+        <p th:if="${notificationVariant == 'ACCEPTED_AFTER_DEPOSIT' and (registrationType == 'PARTICIPANT' or requiresDeposit == 'true')}" style="margin: 0 0 12px 0;">
+            Zgłoszenie zostało zaakceptowane. Przed rozpoczęciem turnusu zostaną rozesłane szczegółowe informacje organizacyjne, m.in. dotyczące dojazdu, dokładnego adresu, szczegółów programu oraz rzeczy, które należy zabrać ze sobą.
         </p>
-        <p th:if="${registrationType == 'PARTICIPANT' and !participantPaymentInstructionsConfigured}"
+        <p th:if="${notificationVariant != 'ACCEPTED_AFTER_DEPOSIT' and registrationType == 'PARTICIPANT' and participantPaymentInstructionsConfigured}"
            style="margin: 0 0 12px 0;">
-            Zgłoszenie zostało zaakceptowane. Szczegóły dotyczące wpłaty zaliczki przekażemy osobno.
+            Zgłoszenie zostało zaakceptowane. Aby potwierdzić udział w turnusie, prosimy o wpłatę zaliczki zgodnie z poniższymi danymi w ciągu kolejnych 7 dni.
         </p>
-        <p th:if="${registrationType == 'STAFF' and requiresDeposit == 'true' and participantPaymentInstructionsConfigured}"
+        <p th:if="${notificationVariant != 'ACCEPTED_AFTER_DEPOSIT' and registrationType == 'PARTICIPANT' and !participantPaymentInstructionsConfigured}"
            style="margin: 0 0 12px 0;">
-            Zgłoszenie do kadry zostało zaakceptowane. Prosimy o wpłatę zaliczki zgodnie z poniższymi danymi.
+            Zgłoszenie zostało zaakceptowane. Prosimy o wpłatę zaliczki w ciągu kolejnych 7 dni. Szczegóły dotyczące wpłaty przekażemy osobno.
         </p>
-        <p th:if="${registrationType == 'STAFF' and requiresDeposit == 'true' and !participantPaymentInstructionsConfigured}"
+        <p th:if="${notificationVariant != 'ACCEPTED_AFTER_DEPOSIT' and registrationType == 'STAFF' and requiresDeposit == 'true' and participantPaymentInstructionsConfigured}"
            style="margin: 0 0 12px 0;">
-            Zgłoszenie do kadry zostało zaakceptowane. Szczegóły dotyczące wpłaty zaliczki przekażemy osobno.
+            Zgłoszenie do kadry zostało zaakceptowane. Prosimy o wpłatę zaliczki zgodnie z poniższymi danymi w ciągu kolejnych 7 dni.
+        </p>
+        <p th:if="${notificationVariant != 'ACCEPTED_AFTER_DEPOSIT' and registrationType == 'STAFF' and requiresDeposit == 'true' and !participantPaymentInstructionsConfigured}"
+           style="margin: 0 0 12px 0;">
+            Zgłoszenie do kadry zostało zaakceptowane. Prosimy o wpłatę zaliczki w ciągu kolejnych 7 dni. Szczegóły dotyczące wpłaty przekażemy osobno.
         </p>
         <p th:if="${registrationType == 'STAFF' and requiresDeposit != 'true'}" style="margin: 0 0 12px 0;">
             Zgłoszenie do kadry zostało zaakceptowane. Dziękujemy za gotowość do przyjazdu na turnus.
             Jeśli przyjazd nie będzie możliwy, prosimy o jak najszybszą informację.
         </p>
 
-        <div th:if="${(registrationType == 'PARTICIPANT' or (registrationType == 'STAFF' and requiresDeposit == 'true')) and participantPaymentInstructionsConfigured}"
+        <div th:if="${notificationVariant != 'ACCEPTED_AFTER_DEPOSIT' and (registrationType == 'PARTICIPANT' or (registrationType == 'STAFF' and requiresDeposit == 'true')) and participantPaymentInstructionsConfigured}"
              style="margin-top: 12px; padding: 12px; background: #ffffff; border: 1px solid #d9e8d9; border-radius: 4px;">
             <p style="margin: 0 0 8px 0;"><strong>Dane do przelewu</strong></p>
             <p style="margin: 0; line-height: 1.7;">
@@ -66,6 +68,11 @@
             </p>
         </div>
 
+        <p th:if="${notificationVariant != 'ACCEPTED_AFTER_DEPOSIT'}"
+           style="margin: 16px 0 0 0;">
+            Przed rozpoczęciem turnusu zostaną rozesłane szczegółowe informacje organizacyjne, m.in. dotyczące dojazdu, dokładnego adresu, szczegółów programu oraz rzeczy, które należy zabrać ze sobą.
+        </p>
+
         <div th:if="${includeParticipantCard == 'true' and (isMinor == 'true' or (registrationType == 'PARTICIPANT' and participantCardAdultEnabled))}" style="margin: 20px 0 0 0;">
             <a th:href="${isMinor == 'true' ? participantCardMinorUrl : participantCardAdultUrl}"
                style="display: inline-block; padding: 12px 20px; background: #2e7d32; color: #ffffff; text-decoration: none; border-radius: 5px; font-weight: bold;">
@@ -76,7 +83,18 @@
 
     <div th:if="${status == 'WAITLIST'}"
          style="margin: 20px 0; padding: 14px; border-left: 4px solid #b7791f; background: #fffaf0;">
-        <p style="margin: 0;">
+        <div th:if="${notificationVariant == 'WAITLIST_NO_DEPOSIT' and (registrationType == 'PARTICIPANT' or requiresDeposit == 'true')}">
+            <p style="margin: 0 0 10px 0;">
+                Zgłoszenie zostało wpisane na listę rezerwową, ponieważ w terminie określonym w regulaminie zapisów nie odnotowano wpłaty zaliczki.
+            </p>
+            <p style="margin: 0 0 10px 0;">
+                O przyjęciu na turnus decyduje kolejność zgłoszeń oraz dostępność miejsc. W celu sprawdzenia możliwości udziału w turnusie prosimy o wcześniejszy kontakt z biurem drogą mailową.
+            </p>
+            <p style="margin: 0;">
+                Po potwierdzeniu dostępności miejsca będzie można dokonać wpłaty zaliczki, która pozwoli na potwierdzenie udziału.
+            </p>
+        </div>
+        <p th:unless="${notificationVariant == 'WAITLIST_NO_DEPOSIT' and (registrationType == 'PARTICIPANT' or requiresDeposit == 'true')}" style="margin: 0;">
             Zgłoszenie zostało wpisane na listę rezerwową. Skontaktujemy się, jeśli zwolni się miejsce.
         </p>
     </div>
@@ -93,7 +111,6 @@
                 <p style="margin: 0 0 12px 0;">
                     📧
                     <a th:href="|mailto:${contactEmail}|" th:text="${contactEmail}" style="color: #2a5bd7; text-decoration: none;">rekolekcje@scj.pl</a><br/>
-                    📞 <span th:text="${contactPhone}">+48 602 439 696</span>
                 </p>
                 <p style="margin: 0 0 6px 0; font-weight: bold; color: #1d1d1d;" th:text="${priestName}">ks. Franciszek Wielgut SCJ</p>
                 <p style="margin: 0;">📞 <span th:text="${priestPhone}">+48 510 797 569</span></p>
