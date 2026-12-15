@@ -13,7 +13,8 @@ public class EmailDispatchService {
     private static final Map<String, String> SUBJECTS = Map.of(
             "registration-confirmation-participant", "Potwierdzenie zgłoszenia uczestnika",
             "registration-confirmation-staff", "Potwierdzenie zgłoszenia kadry",
-            "status-update", "Aktualizacja statusu Twojego zgłoszenia"
+            "status-update", "Aktualizacja statusu Twojego zgłoszenia",
+            "deposit-received", "Potwierdzenie odnotowania wpłaty zaliczki"
     );
 
     private final EmailSender emailSender;
