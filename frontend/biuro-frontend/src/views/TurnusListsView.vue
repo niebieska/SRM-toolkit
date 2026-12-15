@@ -206,7 +206,7 @@ function displayDate(value) {
               <colgroup><col v-for="column in item.columns" :key="column.key" :style="{ width: listColumnWidth(column.key) }" /></colgroup>
               <thead class="bg-slate-50 text-slate-600"><tr>
                 <th v-for="column in item.columns" :key="column.key" scope="col" class="first:pl-4 whitespace-normal px-1 py-2" :aria-sort="sortKey === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'">
-                  <button type="button" :disabled="exporting" class="rounded break-normal text-left font-medium focus-visible:ring-2 focus-visible:ring-slate-500" @click="sort(column.key)">{{ column.label }}<span v-if="sortKey === column.key" aria-hidden="true" class="ml-1">{{ direction === 'asc' ? '↑' : '↓' }}</span></button>
+                  <button type="button" :disabled="exporting || column.key === 'rowNumber'" class="rounded break-normal text-left font-medium focus-visible:ring-2 focus-visible:ring-slate-500" @click="column.key !== 'rowNumber' && sort(column.key)">{{ column.label }}<span v-if="sortKey === column.key && column.key !== 'rowNumber'" aria-hidden="true" class="ml-1">{{ direction === 'asc' ? '↑' : '↓' }}</span></button>
                 </th>
               </tr></thead>
               <tbody class="divide-y divide-slate-100"><tr v-for="(entry, rowIndex) in item.rows" :key="entry.person.registrationCode">
