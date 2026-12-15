@@ -80,7 +80,6 @@ services:
       EMAIL_CONTACT_EMAIL: ${EMAIL_CONTACT_EMAIL:-rekolekcje@scj.pl}
       EMAIL_INFO_URL: ${EMAIL_INFO_URL:-https://rekolekcje.scj.pl/informacje-organizacyjne/}
       BIURO_NAME: ${BIURO_NAME:-Biuro Rekolekcji}
-      BIURO_CONTACT_PHONE: ${BIURO_CONTACT_PHONE:-${EMAIL_CONTACT_PHONE:-+48 602 439 696}}
       PRIEST_NAME: ${PRIEST_NAME:-ks. Franciszek Wielgut SCJ}
       EMAIL_PRIEST_PHONE: ${EMAIL_PRIEST_PHONE:-+48 510 797 569}
       EMAIL_WEBSITE_URL: ${EMAIL_WEBSITE_URL:-https://rekolekcje.scj.pl/}

@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
         "EMAIL_INFO_URL=https://test.example/info",
         "EMAIL_CONTACT_EMAIL=test@example.test",
         "BIURO_NAME=Test Biuro",
-        "BIURO_CONTACT_PHONE=+48 111 222 333",
         "PRIEST_NAME=Test Priest",
         "EMAIL_PRIEST_PHONE=+48 222 333 444",
         "EMAIL_WEBSITE_URL=https://test.example/website",
@@ -34,7 +33,6 @@ class EmailTemplatePropertiesBindingTest {
         assertEquals("https://test.example/info", properties.infoUrl());
         assertEquals("test@example.test", properties.contactEmail());
         assertEquals("Test Biuro", properties.biuroName());
-        assertEquals("+48 111 222 333", properties.contactPhone());
         assertEquals("Test Priest", properties.priestName());
         assertEquals("+48 222 333 444", properties.priestPhone());
         assertEquals("https://test.example/website", properties.websiteUrl());

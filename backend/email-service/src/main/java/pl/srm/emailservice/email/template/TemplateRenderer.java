@@ -43,7 +43,6 @@ public class TemplateRenderer {
         templateVariables.put("infoUrl", properties.infoUrl());
         templateVariables.put("contactEmail", properties.contactEmail());
         templateVariables.put("biuroName", properties.biuroName());
-        templateVariables.put("contactPhone", properties.contactPhone());
         templateVariables.put("priestName", properties.priestName());
         templateVariables.put("priestPhone", properties.priestPhone());
         templateVariables.put("websiteUrl", properties.websiteUrl());

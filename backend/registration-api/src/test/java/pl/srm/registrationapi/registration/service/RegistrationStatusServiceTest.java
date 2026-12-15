@@ -1,5 +1,6 @@
 package pl.srm.registrationapi.registration.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import pl.srm.registrationapi.registration.dto.request.StatusUpdateRequest;
 import pl.srm.registrationapi.registration.exception.RegistrationException;
@@ -27,7 +28,7 @@ class RegistrationStatusServiceTest {
 
     private final RegistrationRepository repository = mock(RegistrationRepository.class);
     private final RegistrationStatusHistoryRepository historyRepository = mock(RegistrationStatusHistoryRepository.class);
-    private final RegistrationStatusService service = new RegistrationStatusService(repository, historyRepository);
+    private final RegistrationStatusService service = new RegistrationStatusService(repository, historyRepository, new ObjectMapper());
 
     @Test
     void acceptsWaitlistStatusAndClearsRejectionReason() {
@@ -98,8 +99,86 @@ class RegistrationStatusServiceTest {
         verifyNoInteractions(historyRepository);
     }
 
+    @Test
+    void rejectsNoDepositVariantForNonPayingStaff() {
+        Registration registration = registration("NEW", null);
+        registration.setRegistrationType("STAFF");
+        when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
+
+        RegistrationException exception = assertThrows(RegistrationException.class,
+                () -> service.updateStatus("REG-P-ZAGLE26T1-1", request("WAITLIST", null, "WAITLIST_NO_DEPOSIT")));
+
+        assertEquals("INVALID_NOTIFICATION_VARIANT", exception.getCode());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(historyRepository);
+    }
+
+    @Test
+    void allowsNoDepositVariantForCandidateAnimator() {
+        Registration registration = registration("ACCEPTED", null);
+        registration.setRegistrationType("STAFF");
+        registration.setPayload("{\"person\":{},\"role\":\"animator\",\"subrole\":\"kandydat_na_animatora\"}");
+        when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
+        when(repository.save(registration)).thenReturn(registration);
+
+        Registration saved = service.updateStatus("REG-P-ZAGLE26T1-1",
+                request("WAITLIST", null, "WAITLIST_NO_DEPOSIT"));
+
+        assertEquals("WAITLIST", saved.getStatus());
+        verify(repository).save(registration);
+        verify(historyRepository).save(any(RegistrationStatusHistory.class));
+    }
+
+    @Test
+    void rejectsNoDepositVariantForNewPaidRegistration() {
+        Registration registration = registration("NEW", null);
+        when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
+
+        RegistrationException exception = assertThrows(RegistrationException.class,
+                () -> service.updateStatus("REG-P-ZAGLE26T1-1",
+                        request("WAITLIST", null, "WAITLIST_NO_DEPOSIT")));
+
+        assertEquals("INVALID_NOTIFICATION_VARIANT", exception.getCode());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(historyRepository);
+    }
+
+    @Test
+    void rejectsAfterDepositVariantForNonPayingStaff() {
+        Registration registration = registration("WAITLIST", null);
+        registration.setRegistrationType("STAFF");
+        when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
+
+        RegistrationException exception = assertThrows(RegistrationException.class,
+                () -> service.updateStatus("REG-P-ZAGLE26T1-1", request("ACCEPTED", null, "ACCEPTED_AFTER_DEPOSIT")));
+
+        assertEquals("INVALID_NOTIFICATION_VARIANT", exception.getCode());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(historyRepository);
+    }
+
+    @Test
+    void allowsAfterDepositVariantWhenAcceptingPayingCandidateFromWaitlist() {
+        Registration registration = registration("WAITLIST", null);
+        registration.setRegistrationType("STAFF");
+        registration.setPayload("{\"person\":{},\"role\":\"animator\",\"subrole\":\"kandydat_na_animatora\"}");
+        when(repository.findByRegistrationCodeForUpdate("REG-P-ZAGLE26T1-1")).thenReturn(Optional.of(registration));
+        when(repository.save(registration)).thenReturn(registration);
+
+        Registration saved = service.updateStatus("REG-P-ZAGLE26T1-1",
+                request("ACCEPTED", null, "ACCEPTED_AFTER_DEPOSIT"));
+
+        assertEquals("ACCEPTED", saved.getStatus());
+        verify(repository).save(registration);
+        verify(historyRepository).save(any(RegistrationStatusHistory.class));
+    }
+
     private StatusUpdateRequest request(String status, String rejectionReason) {
         return new StatusUpdateRequest(status, rejectionReason, "operator-123", "operator");
+    }
+
+    private StatusUpdateRequest request(String status, String rejectionReason, String notificationVariant) {
+        return new StatusUpdateRequest(status, rejectionReason, "operator-123", "operator", notificationVariant);
     }
 
     private Registration registration(String status, String rejectionReason) {

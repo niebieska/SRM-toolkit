@@ -101,7 +101,7 @@ class NotificationTimeoutBudgetTest {
                 var notifications = new StatusNotificationService(inner, new ObjectMapper());
                 var historyRepository = mock(RegistrationStatusHistoryRepository.class);
                 var editHistoryRepository = mock(RegistrationEditHistoryRepository.class);
-                var statusService = new RegistrationStatusService(repository, historyRepository);
+                var statusService = new RegistrationStatusService(repository, historyRepository, new ObjectMapper());
                 var service = new RegistrationManagementService(repository, historyRepository,
                         editHistoryRepository, new ObjectMapper(), new PeselHelper(), statusService, notifications);
                 registration.createContext("/status", exchange -> {

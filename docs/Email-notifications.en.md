@@ -11,10 +11,10 @@ receipt of the application; it does not mean the application has been accepted.
 
 | Registration type | Recipients | Message content |
 |---|---|---|
-| Adult participant | Participant | Submission confirmation, registration code and Turnus details. |
-| Minor participant | Guardian | Confirmation for the participant, registration code and Turnus details. The participant is not sent a copy. |
-| Adult staff member | Staff member | Submission confirmation, registration code, Turnus details, and human-readable role/subrole labels. |
-| Minor staff member | Staff member and guardian, as separate messages | The same confirmation, including role/subrole labels. |
+| Adult participant | Participant | Submission confirmation, registration code and Turnus details; notes that deposit instructions will follow in another message. |
+| Minor participant | Guardian | Confirmation for the participant, registration code, Turnus details and the note about deposit instructions. The participant is not sent a copy. |
+| Adult staff member | Staff member | Submission confirmation, registration code, Turnus details, and human-readable role/subrole labels. Deposit instructions follow only for a candidate animator. |
+| Minor staff member | Staff member and guardian, as separate messages | The same confirmation, including role/subrole labels; deposit note only for a candidate animator. |
 
 Recipient routing uses the registration's saved minor flag. For public form
 submissions, that flag is calculated when the registration is submitted.
@@ -38,12 +38,17 @@ guardian; a later status message goes to the guardian.
 | Status | Message content |
 |---|---|
 | `NEW` | Initial status. Saving the registration sends the submission confirmation above; it is not a decision message. |
-| `ACCEPTED` | Acceptance notice. Participants receive deposit instructions when configured. Staff receive deposit instructions only when the submitted role or subrole has code `kandydat_na_animatora`; other staff receive a thank-you for their willingness to attend. Where applicable, the message includes a participant-card link: for minors, and for adult participants if the adult card is enabled. |
-| `WAITLIST` | Notice that the registration was placed on the waiting list and that the organizer will contact the recipient if a place becomes available. |
+| `ACCEPTED` | First acceptance: participants and fee-bearing candidate animators receive deposit instructions with a seven-day payment period when configured; otherwise the message says instructions will follow separately. Accepting a fee-bearing registration from the waiting list sends the post-payment variant without repeating transfer details. Both paid variants mention that organizational details will be sent before the Turnus. Other staff receive the existing thank-you. |
+| `WAITLIST` | The operator selects the reason. No available places keeps the existing waiting-list message; missing deposit sends the specific explanation and asks the recipient to contact the office before paying. |
 | `REJECTED` | Rejection notice. The rejection reason is included when provided. |
 
 `NEW` is not an allowed target of a status-update operation. It is listed here
 because it is the initial registration status.
+
+The post-payment variant is selected by the operator's action to accept a
+registration from the waiting list. The application does not verify payment in
+the Payments register. No status or database schema was added. The email footer
+no longer includes the office phone; other contact details and links remain.
 
 ## Current limitations
 
