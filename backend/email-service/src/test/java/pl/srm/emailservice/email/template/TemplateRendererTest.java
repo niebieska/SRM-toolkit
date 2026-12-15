@@ -152,6 +152,8 @@ class TemplateRendererTest {
         assertTrue(html.contains("500 zł"));
         assertTrue(html.contains("Example Office"));
         assertTrue(html.contains("contact@example.test"));
+        assertFalse(html.contains("602 439 696"));
+        assertTrue(html.contains("+48 987 654 321"));
     }
 
     private static SpringTemplateEngine templateEngine() {
