@@ -4,19 +4,30 @@ import { useRoute } from 'vue-router'
 import BiuroHeader from '../components/BiuroHeader.vue'
 import { useAuthStore } from '../stores/auth'
 import { fetchTurnusLists, fetchViewerLists } from '../api/turnusApi'
-import { availableListColumns, columnsForList, customColumnGroups, filterAndSortList, listColumns, listValue, listViews, validateTurnusLists } from '../utils/turnusLists.js'
+import { availableListColumns, columnsForList, customColumnGroups, filterAndSortList, genderCounts, listColumnWidth, listColumns, listValue, listViews, validateTurnusLists } from '../utils/turnusLists.js'
 import { downloadTurnusList, PdfLayoutError } from '../utils/turnusListExport.js'
 
 const route = useRoute(), auth = useAuthStore()
 const data = ref(null), error = ref(''), loading = ref(false)
 const search = ref(''), group = ref('')
 const sortKey = ref('lastName'), direction = ref('asc')
-const selectedView = ref('general')
+const numberRows = ref(true)
+const selectedView = ref('onsite')
 const customColumns = ref(listColumns.map(column => column.key))
 const exportFormat = ref('xlsx'), exporting = ref(false), exportError = ref(''), exportSuccess = ref('')
 let exportRequest = 0
 let sequence = 0
 const entries = computed(() => data.value?.entries || [])
+const participantSummary = computed(() => {
+  if (group.value || !['onsite', 'general', 'custom'].includes(selectedView.value)) return null
+  const participants = entries.value.filter(entry => entry.person.registrationType === 'PARTICIPANT')
+  return { total: participants.length, ...genderCounts(participants) }
+})
+function columnsForGroup(type) {
+  const columns = columnsForList(selectedView.value, customColumns.value, type)
+    .filter(column => auth.isOperator || column.key !== 'remainingToPay')
+  return numberRows.value && columns.length ? [{ key: 'rowNumber', label: 'Lp.' }, ...columns] : columns
+}
 const groups = computed(() => [
   { type: 'PARTICIPANT', label: 'Uczestnicy' }, { type: 'STAFF', label: 'Kadra' },
 ].filter(item => !group.value || item.type === group.value).map(item => ({
@@ -24,8 +35,7 @@ const groups = computed(() => [
   total: entries.value.filter(e => e.person.registrationType === item.type).length,
   rows: filterAndSortList(entries.value, { type: item.type, search: search.value,
     sortKey: sortKey.value, direction: direction.value }),
-  columns: columnsForList(selectedView.value, customColumns.value, item.type)
-    .filter(column => auth.isOperator || column.key !== 'remainingToPay'),
+  columns: columnsForGroup(item.type),
 })))
 const visibleCustomColumnGroups = computed(() => customColumnGroups
   .filter(item => item.key === 'common' || (item.key === 'staff' && group.value !== 'PARTICIPANT'))
@@ -56,6 +66,9 @@ function setColumn(key, selected) {
     sortKey.value = customColumns.value.includes('lastName') ? 'lastName' : customColumns.value[0] || 'lastName'
     direction.value = 'asc'
   }
+}
+function clearCustomColumns() {
+  customColumns.value = []
 }
 function sort(key) {
   if (sortKey.value === key) direction.value = direction.value === 'asc' ? 'desc' : 'asc'
@@ -95,7 +108,7 @@ async function load() {
 watch(() => route.params.code, () => {
   exportRequest++; exporting.value = false; exportError.value = ''; exportSuccess.value = ''
   clearFilters()
-  selectedView.value = 'general'
+  selectedView.value = 'onsite'
   customColumns.value = listColumns.map(column => column.key)
   sortKey.value = 'lastName'; direction.value = 'asc'
   load()
@@ -117,7 +130,9 @@ function displayDate(value) {
       </nav>
       <header class="space-y-1">
         <h2 class="min-w-0 break-words text-xl font-semibold text-slate-900">{{ data?.turnus.turnusName || 'Listy turnusu' }}</h2>
-        <p v-if="data" class="text-xs text-slate-500">{{ data.turnus.turnusCode }} · {{ displayDate(data.turnus.startDate) }} – {{ displayDate(data.turnus.endDate) }}</p>
+        <p v-if="data" class="text-xs text-slate-500">
+          {{ data.turnus.turnusCode }} · {{ displayDate(data.turnus.startDate) }} – {{ displayDate(data.turnus.endDate) }} · Liczba osób: {{ entries.length }}<template v-if="participantSummary"> · Uczestnicy: {{ participantSummary.total }} (Kobiety: {{ participantSummary.female }}; Mężczyźni: {{ participantSummary.male }})</template>
+        </p>
       </header>
       <nav aria-label="Sekcje turnusu" class="flex gap-1 border-b border-slate-200 text-sm">
         <RouterLink v-if="auth.isOperator" :to="{ name: 'turnus-detail', params: { code: route.params.code } }" class="rounded-t px-4 py-2 text-slate-600 hover:bg-white focus-visible:ring-2 focus-visible:ring-slate-500">Szczegóły</RouterLink>
@@ -152,6 +167,10 @@ function displayDate(value) {
                 <option value="xlsx">XLSX</option><option value="csv">CSV</option><option value="pdf">PDF</option>
               </select>
             </label>
+            <label class="flex shrink-0 items-center gap-2 text-sm text-slate-700">
+              <input v-model="numberRows" type="checkbox" class="h-4 w-4 accent-slate-800 focus-visible:ring-2 focus-visible:ring-slate-500" />
+              Numeruj osoby
+            </label>
             <button type="button" class="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-slate-500" :disabled="exporting || !exportCount" :aria-busy="exporting" @click="exportList">
               {{ exporting ? 'Przygotowywanie pliku…' : `Eksportuj (${exportCount})` }}
             </button>
@@ -162,6 +181,9 @@ function displayDate(value) {
         <fieldset v-if="selectedView === 'custom'" :disabled="exporting" class="rounded-xl border border-slate-200 bg-white px-3 pb-3">
           <legend class="px-1 text-sm font-semibold text-slate-800">Kolumny</legend>
           <div class="space-y-3">
+            <div class="flex justify-end">
+              <button type="button" class="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-slate-500" :disabled="!customColumns.length || exporting" @click="clearCustomColumns">Wyczyść wybór</button>
+            </div>
             <fieldset v-for="columnGroup in visibleCustomColumnGroups" :key="columnGroup.key" class="rounded-lg border border-slate-200 px-3 pb-2">
               <legend class="px-1 text-xs font-semibold text-slate-600">{{ columnGroup.label }}</legend>
               <div class="columns-1 gap-x-8 sm:columns-2 lg:columns-3">
@@ -180,14 +202,15 @@ function displayDate(value) {
           <p v-else-if="!item.total" class="p-4 text-sm text-slate-500">Brak przyjętych zgłoszeń.</p>
           <p v-else-if="!item.rows.length" class="p-4 text-sm text-slate-500">Brak osób pasujących do filtrów.</p>
           <div v-else class="overflow-x-auto" tabindex="0" :aria-label="`Tabela: ${item.label}`">
-            <table class="w-full text-left text-sm">
+            <table class="w-max min-w-full table-fixed text-left text-sm">
+              <colgroup><col v-for="column in item.columns" :key="column.key" :style="{ width: listColumnWidth(column.key) }" /></colgroup>
               <thead class="bg-slate-50 text-slate-600"><tr>
-                <th v-for="column in item.columns" :key="column.key" scope="col" class="whitespace-nowrap px-4 py-2" :aria-sort="sortKey === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'">
-                  <button type="button" :disabled="exporting" class="rounded font-medium focus-visible:ring-2 focus-visible:ring-slate-500" @click="sort(column.key)">{{ column.label }}<span v-if="sortKey === column.key" aria-hidden="true" class="ml-1">{{ direction === 'asc' ? '↑' : '↓' }}</span></button>
+                <th v-for="column in item.columns" :key="column.key" scope="col" class="first:pl-4 whitespace-normal px-1 py-2" :aria-sort="sortKey === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'">
+                  <button type="button" :disabled="exporting || column.key === 'rowNumber'" class="rounded break-normal text-left font-medium focus-visible:ring-2 focus-visible:ring-slate-500" @click="column.key !== 'rowNumber' && sort(column.key)">{{ column.label }}<span v-if="sortKey === column.key && column.key !== 'rowNumber'" aria-hidden="true" class="ml-1">{{ direction === 'asc' ? '↑' : '↓' }}</span></button>
                 </th>
               </tr></thead>
-              <tbody class="divide-y divide-slate-100"><tr v-for="entry in item.rows" :key="entry.person.registrationCode">
-                <td v-for="column in item.columns" :key="column.key" class="px-4 py-2.5 text-slate-700">{{ listValue(entry, column.key) ?? '—' }}</td>
+              <tbody class="divide-y divide-slate-100"><tr v-for="(entry, rowIndex) in item.rows" :key="entry.person.registrationCode">
+                <td v-for="column in item.columns" :key="column.key" :class="[column.key === 'address' ? 'whitespace-nowrap' : 'whitespace-normal', 'first:pl-4 break-normal px-1 py-2.5 text-slate-700']">{{ column.key === 'rowNumber' ? rowIndex + 1 : (listValue(entry, column.key) ?? '—') }}</td>
               </tr></tbody>
             </table>
           </div>
