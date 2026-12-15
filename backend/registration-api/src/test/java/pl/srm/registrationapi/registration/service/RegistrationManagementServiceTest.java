@@ -189,4 +189,19 @@ class RegistrationManagementServiceTest {
         assertNull(summaries.getFirst().subrole());
         assertNull(summaries.get(1).role());
     }
+
+    @Test
+    void staffSummariesReadLegacyNestedRoleAndSubroleWhenRootFieldsAreMissing() {
+        var staff = new Registration("S1", "STAFF", "T1", "hash", false, "ACCEPTED", null,
+                """
+                {"staff":{"role":" animator ","subrole":" kandydat_na_animatora "},"person":{"firstName":"Anna"}}
+                """,
+                LocalDateTime.of(2027, 1, 1, 12, 0), null);
+        when(repository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))).thenReturn(List.of(staff));
+
+        var summary = service.getAll().getFirst();
+
+        assertEquals("animator", summary.role());
+        assertEquals("kandydat_na_animatora", summary.subrole());
+    }
 }

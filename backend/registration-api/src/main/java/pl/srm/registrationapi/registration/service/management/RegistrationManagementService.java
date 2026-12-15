@@ -137,6 +137,12 @@ public class RegistrationManagementService {
             if (RegistrationType.STAFF.name().equals(registration.getRegistrationType())) {
                 role = trimToNull(root.path("role").textValue());
                 subrole = trimToNull(root.path("subrole").textValue());
+                if (role == null) {
+                    role = trimToNull(root.path("staff").path("role").textValue());
+                }
+                if (subrole == null) {
+                    subrole = trimToNull(root.path("staff").path("subrole").textValue());
+                }
             }
             JsonNode person = root.path("person");
             firstName = person.path("firstName").textValue();
