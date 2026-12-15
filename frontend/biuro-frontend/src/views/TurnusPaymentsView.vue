@@ -97,7 +97,8 @@ function toggleSort(key) {
   }
 }
 function ariaSort(key) {
-  return sortKey.value === key ? (sortDirection.value === 'asc' ? 'ascending' : 'descending') : 'none'
+  if (!sortKey.value) return key === 'name' ? 'ascending' : undefined
+  return sortKey.value === key ? (sortDirection.value === 'asc' ? 'ascending' : 'descending') : undefined
 }
 
 function today() {
