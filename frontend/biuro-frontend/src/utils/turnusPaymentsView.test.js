@@ -99,8 +99,9 @@ test('payment table sort indicator follows the registrations pattern and rows so
   await settle()
 
   assert.deepEqual(view.visibleRegistrations.map(item => item.registrationCode), ['REG-1', 'REG-2'])
-  assert.equal(view.sortKey, null)
-  assert.equal(view.ariaSort('registrationCode'), 'none')
+  assert.equal(view.sortKey, 'name')
+  assert.equal(view.ariaSort('name'), 'ascending')
+  assert.equal(view.ariaSort('registrationCode'), undefined)
   view.toggleSort('registrationCode')
   await settle()
   assert.equal(view.ariaSort('registrationCode'), 'ascending')
@@ -108,5 +109,25 @@ test('payment table sort indicator follows the registrations pattern and rows so
   view.toggleSort('registrationCode')
   await settle()
   assert.equal(view.ariaSort('registrationCode'), 'descending')
+  assert.deepEqual(view.visibleRegistrations.map(item => item.registrationCode), ['REG-2', 'REG-1'])
+})
+
+test('default name sorting has a visible indicator and first click reverses the order', async t => {
+  const { view } = mount(t, { rows: [
+    row('REG-2', 'ACTIVE', 'Anna', 'Żak'),
+    row('REG-1', 'ACTIVE', 'Anna', 'Nowak'),
+  ] })
+  await settle()
+
+  assert.equal(view.sortKey, 'name')
+  assert.equal(view.sortDirection, 'asc')
+  assert.equal(view.ariaSort('name'), 'ascending')
+  assert.match(descriptor.template.content,
+    /sortKey === column\.key \? \(sortDirection === 'asc' \? '↑' : '↓'\) : ''/)
+
+  view.toggleSort('name')
+  await settle()
+
+  assert.equal(view.ariaSort('name'), 'descending')
   assert.deepEqual(view.visibleRegistrations.map(item => item.registrationCode), ['REG-2', 'REG-1'])
 })

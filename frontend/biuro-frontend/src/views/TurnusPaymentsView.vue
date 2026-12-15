@@ -17,7 +17,7 @@ const error = ref('')
 const search = ref('')
 const statusFilter = ref('')
 const registrationTypeFilter = ref('')
-const sortKey = ref(null)
+const sortKey = ref('name')
 const sortDirection = ref('asc')
 const turnusFilterNotice = ref('')
 const turnusFilter = computed({
@@ -97,7 +97,6 @@ function toggleSort(key) {
   }
 }
 function ariaSort(key) {
-  if (!sortKey.value) return key === 'name' ? 'ascending' : undefined
   return sortKey.value === key ? (sortDirection.value === 'asc' ? 'ascending' : 'descending') : undefined
 }
 
