@@ -53,7 +53,7 @@ export function createPdfDefinition(model) {
     validateRowHeights(section, columnWidths, layout)
     const heading = [{ text: `${section.label} (${section.rows.length})`, colSpan: section.columns.length,
       bold: true, fontSize: 10, fillColor: '#E2E8F0' }, ...section.columns.slice(1).map(() => ({ text: '' }))]
-    const rows = section.rows.length ? section.rows.map(row => row.map(value => ({ text: String(value), wordBreak: 'break-all' })))
+    const rows = section.rows.length ? section.rows.map(row => row.map(value => ({ text: String(value) })))
       : [[{ text: 'Brak osób.', colSpan: section.columns.length }, ...section.columns.slice(1).map(() => ({ text: '' }))]]
     content.push({
       margin: [0, 0, 0, 14],
