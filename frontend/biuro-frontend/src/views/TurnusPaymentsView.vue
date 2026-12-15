@@ -7,6 +7,7 @@ import { fetchTurnuses } from '../api/turnusApi'
 import { fetchPaymentRegister, addRegistrationPayment, addRegistrationRefund, editRegistrationPayment, setRegistrationDiscount, settleRegistrationPayments } from '../api/registrationApi'
 import { hasPaymentHistory, isPaymentEligible, paymentBalance, paymentStatus, paymentTotal, refundableTotal } from '../utils/demoPayments'
 import { filterPaymentRowsForActiveTurnuses, filterTurnusesToActive, normalizeActiveTurnusFilter, sortPaymentRegistrations } from '../utils/paymentRegisterView.js'
+import { shouldShowDepositNotification } from '../utils/paymentNotification'
 
 const route = useRoute()
 const router = useRouter()
@@ -628,6 +629,9 @@ onBeforeUnmount(() => { requestSequence++ })
                   <input v-model="paymentForm.reason" type="text" maxlength="300" required placeholder="Krótki powód korekty" class="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm focus:ring-2 focus:ring-slate-500" />
                 </label>
               </div>
+              <p v-if="shouldShowDepositNotification(formMode, paymentForm.label)" role="status" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                Zapisanie zaliczki spowoduje wysłanie powiadomienia e-mail.
+              </p>
               <p v-if="formError" role="alert" class="text-sm text-red-700">{{ formError }}</p>
               <div class="flex justify-end">
                 <button type="submit" :disabled="saving" class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60">{{ saving ? 'Zapisywanie…' : formMode === 'discount' ? 'Zapisz rabat' : formMode.startsWith('edit-') ? 'Zapisz korektę' : formMode === 'add-refund' ? 'Dodaj zwrot' : 'Dodaj wpłatę' }}</button>
