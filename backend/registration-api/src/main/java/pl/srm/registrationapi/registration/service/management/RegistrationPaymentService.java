@@ -1,5 +1,6 @@
 package pl.srm.registrationapi.registration.service.management;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -30,9 +31,11 @@ import java.util.Set;
 public class RegistrationPaymentService {
     private static final Set<String> METHODS = Set.of("Przelew", "Gotówka");
     private final JdbcTemplate jdbc;
+    private final ApplicationEventPublisher events;
 
-    public RegistrationPaymentService(JdbcTemplate jdbc) {
+    public RegistrationPaymentService(JdbcTemplate jdbc, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +132,9 @@ public class RegistrationPaymentService {
                 """, registration.id(), entryType, request.date(), request.amount(), request.method(), request.label().trim(),
                 trimToNull(request.note()), idempotencyKey, Timestamp.valueOf(now), request.actorAccountId(), request.actorUsername().trim());
         reopenSettlement(registration.id(), request.actorAccountId(), request.actorUsername());
+        if ("PAYMENT".equals(entryType) && "Zaliczka".equals(request.label().trim())) {
+            events.publishEvent(new DepositRecordedEvent(registration.code(), request.date(), request.amount()));
+        }
         return getLedgerEntry(registration.id(), registration.code());
     }
 

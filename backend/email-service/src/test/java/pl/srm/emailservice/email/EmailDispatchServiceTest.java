@@ -91,6 +91,22 @@ class EmailDispatchServiceTest {
     }
 
     @Test
+    void depositConfirmationUsesDedicatedSubjectAndTemplate() {
+        when(templateRenderer.render("deposit-received", Map.of("registrationCode", "REG-P-T1-1")))
+                .thenReturn("<html>deposit</html>");
+        when(emailSender.send(any())).thenReturn(true);
+
+        assertTrue(emailDispatchService.sendEmail("anna@example.test", "deposit-received",
+                Map.of("registrationCode", "REG-P-T1-1")));
+
+        ArgumentCaptor<EmailMessage> captor = ArgumentCaptor.forClass(EmailMessage.class);
+        verify(emailSender).send(captor.capture());
+        assertEquals("Potwierdzenie odnotowania wpłaty zaliczki", captor.getValue().subject());
+        assertEquals("deposit-received", captor.getValue().templateName());
+        assertEquals("REG-P-T1-1", captor.getValue().registrationCode());
+    }
+
+    @Test
     void unknownTemplateThrowsException() {
         assertThrows(
                 IllegalArgumentException.class,
