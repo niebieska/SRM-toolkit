@@ -83,6 +83,14 @@ class EmailServiceClientTest {
         assertTrue(messages().contains("code=REG-P-T1-1 template=status-update"));
         assertFalse(messages().contains("recipient@")); assertFalse(messages().contains("SECRET_PAYLOAD"));
     }
+    @Test void recognizesDepositNotificationTemplateInSafeLogs() {
+        respond(200, "{\"success\":true}");
+        client(Duration.ofSeconds(1)).sendEmail("recipient@example.test", "deposit-received", VARIABLES);
+
+        assertTrue(messages().contains("outcome=SMTP_ACCEPTED code=REG-P-T1-1 template=deposit-received"));
+        assertFalse(messages().contains("template=unsupported"));
+        assertEquals(1, calls.get());
+    }
     @Test void disabledSendingIsNotLoggedAsSuccess() {
         respond(200, "{\"success\":false,\"message\":\"disabled\"}"); send();
         assertTrue(messages().contains("outcome=NOT_SENT")); assertFalse(messages().contains("SMTP_ACCEPTED"));

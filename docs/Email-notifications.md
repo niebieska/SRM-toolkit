@@ -80,14 +80,31 @@ Wariant `WAITLIST_NO_DEPOSIT` jest dozwolony wyłącznie przy przeniesieniu
 Wiadomość informuje o odrzuceniu. Jeśli operator podał powód, jest on dołączany
 do treści. Powód odrzucenia trafia również do historii statusu.
 
+### Potwierdzenie odnotowania zaliczki
+
+Po dodaniu nowej wpłaty z opisem `Zaliczka` Registration API wysyła po
+zatwierdzeniu transakcji wiadomość z potwierdzeniem odnotowania daty i kwoty.
+Wysłanie nie zmienia statusu zgłoszenia.
+
+| Zgłoszenie | Odbiorcy |
+|---|---|
+| Uczestnik pełnoletni | Uczestnik |
+| Uczestnik niepełnoletni | Opiekun |
+| Kadra pełnoletnia | Członek kadry |
+| Kadra niepełnoletnia | Członek kadry i opiekun; jeśli adresy są takie same, jedna wiadomość. |
+
+Korekta istniejącej wpłaty, inny opis wpłaty ani ponowienie tego samego
+żądania idempotentnego nie powinny wysyłać kolejnego potwierdzenia. Błąd
+powiadomienia nie cofa zapisanego wpisu finansowego; wysyłka nie jest
+automatycznie ponawiana.
+
 ## Ważne ograniczenia
 
 - Powód wpisania na listę rezerwową nie jest zapisywany jako osobne pole ani w
   historii statusów. Wariant wiadomości jest wyznaczany przy zmianie statusu.
-- W module Wpłaty samo odnotowanie zaliczki nie wysyła wiadomości. Przy
-  akceptacji płatnego zgłoszenia z rezerwy operator wybiera wariant e-maila.
-  Aplikacja nie weryfikuje w tej operacji, czy wpłata rzeczywiście jest
-  odnotowana.
+- Przy akceptacji płatnego zgłoszenia z rezerwy operator wybiera wariant
+  e-maila. Aplikacja nie weryfikuje w tej operacji, czy wpłata rzeczywiście jest
+  odnotowana; niezależne potwierdzenie odnotowania nowej zaliczki opisano wyżej.
 - Powiadomienie jest wysyłane po każdym poprawnym żądaniu aktualizacji statusu,
   także gdy żądany status jest już bieżącym statusem. Historia statusów zapisuje
   tylko faktyczną zmianę; ponowne żądanie może więc wysłać kolejny e-mail.

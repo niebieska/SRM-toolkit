@@ -83,7 +83,8 @@ public class EmailServiceClient {
     private static String safeTemplate(String name) {
         if (name == null) return "unsupported";
         return switch (name) {
-            case "registration-confirmation-participant", "registration-confirmation-staff", "status-update" -> name;
+            case "registration-confirmation-participant", "registration-confirmation-staff",
+                    "status-update", "deposit-received" -> name;
             default -> "unsupported";
         };
     }
