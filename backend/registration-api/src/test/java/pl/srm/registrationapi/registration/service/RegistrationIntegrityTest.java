@@ -21,6 +21,7 @@ import pl.srm.registrationapi.registration.service.management.RegistrationManage
 import pl.srm.registrationapi.registration.service.management.RegistrationEditService;
 import pl.srm.registrationapi.registration.service.management.RegistrationPaymentService;
 import pl.srm.registrationapi.registration.service.management.StatusNotificationService;
+import pl.srm.registrationapi.email.client.EmailServiceClient;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,7 +38,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -57,6 +63,7 @@ class RegistrationIntegrityTest {
     @Autowired RegistrationEditService editService;
     @Autowired RegistrationPaymentService paymentService;
     @MockitoBean StatusNotificationService notificationService;
+    @MockitoSpyBean EmailServiceClient emailServiceClient;
     @MockitoSpyBean pl.srm.registrationapi.registration.repository.RegistrationStatusHistoryRepository historyRepository;
 
     @BeforeEach
@@ -144,6 +151,31 @@ class RegistrationIntegrityTest {
         assertEquals(org.springframework.http.HttpStatus.CONFLICT,
                 assertThrows(org.springframework.web.server.ResponseStatusException.class,
                         () -> paymentService.addPayment(code, "retry-key-2", original)).getStatusCode());
+    }
+
+    @Test
+    void onlyNewDepositPaymentTriggersEmailAndIdempotentRetryDoesNotRepeatIt() {
+        doNothing().when(emailServiceClient).sendEmail(anyString(), anyString(), anyMap());
+        String payload = """
+                {"person":{"firstName":"Anna","lastName":"Testowa","contact":{"email":"anna@example.test"}}}
+                """;
+        String code = service.saveParticipant(context("DEPOSIT-NOTIFICATION", "deposit-person"), payload);
+        jdbc.update("UPDATE registration SET status = 'ACCEPTED' WHERE registration_code = ?", code);
+
+        var deposit = new PaymentRecordRequest(java.time.LocalDate.of(2026, 12, 1),
+                new java.math.BigDecimal("500.00"), "Przelew", "Zaliczka", null,
+                "test-account", "operator.test", null);
+        paymentService.addPayment(code, "deposit-notice-key", deposit);
+        paymentService.addPayment(code, "deposit-notice-key", deposit);
+
+        var supplement = new PaymentRecordRequest(java.time.LocalDate.of(2026, 12, 2),
+                new java.math.BigDecimal("700.00"), "Przelew", "Dopłata", null,
+                "test-account", "operator.test", null);
+        paymentService.addPayment(code, "supplement-key", supplement);
+
+        verify(emailServiceClient, times(1)).sendEmail(eq("anna@example.test"),
+                eq("deposit-received"), anyMap());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM registration_payment", Integer.class));
     }
 
     @Test

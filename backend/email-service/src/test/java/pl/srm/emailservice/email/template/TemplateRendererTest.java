@@ -65,7 +65,7 @@ class TemplateRendererTest {
 
     @Test
     void allTemplatesRenderConfiguredFooterBrandingAndLinks() {
-        for (String template : new String[]{"registration-confirmation-participant", "registration-confirmation-staff", "status-update"}) {
+        for (String template : new String[]{"registration-confirmation-participant", "registration-confirmation-staff", "status-update", "deposit-received"}) {
             String html = renderer.render(template, Map.of());
 
             assertTrue(html.contains("Example Office"));
@@ -135,6 +135,23 @@ class TemplateRendererTest {
         assertTrue(html.contains("Zgłoszenie zostało zaakceptowane. Przed rozpoczęciem turnusu zostaną rozesłane szczegółowe informacje organizacyjne"));
         assertFalse(html.contains("Dane do przelewu"));
         assertFalse(html.contains("500 zł"));
+    }
+
+    @Test
+    void depositConfirmationRendersPaymentDetailsAndConfiguredFooter() {
+        String html = renderer.render("deposit-received", Map.of(
+                "registrationCode", "REG-P-T1-1",
+                "registeredName", "Anna Testowa",
+                "depositDate", "01.12.2026",
+                "depositAmount", "500 zł"));
+
+        assertTrue(html.contains("Potwierdzamy odnotowanie wpłaty zaliczki"));
+        assertTrue(html.contains("Anna Testowa"));
+        assertTrue(html.contains("REG-P-T1-1"));
+        assertTrue(html.contains("01.12.2026"));
+        assertTrue(html.contains("500 zł"));
+        assertTrue(html.contains("Example Office"));
+        assertTrue(html.contains("contact@example.test"));
     }
 
     private static SpringTemplateEngine templateEngine() {
