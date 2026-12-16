@@ -5,16 +5,17 @@ import { useAuthStore } from '../stores/auth.js'
 import { setupView, settle } from '../testSupport/vueSetup.js'
 import { auditChanges } from './accountAudit.js'
 const originalFetch = globalThis.fetch, originalStorage = globalThis.localStorage, originalWindow = globalThis.window
+const originalQRCode = globalThis.__srmTestQRCode
 const user = { username: 'root', displayName: 'Admin', passwordChangeRequired: false, roles: ['SYS_ADMIN'] }
 const account = { id: 'A1', username: 'viewer', displayName: 'Viewer', active: true, passwordChangeRequired: false, version: 2, roles: ['VIEWER'], turnusCodes: ['T1'] }
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
 let mounted
 beforeEach(() => {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
-  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, confirm: () => true }
   setActivePinia(createPinia()); useAuthStore().login({ token: 'admin-token', user: { ...user, roles: [...user.roles] } })
 })
-afterEach(() => { mounted?.unmount(); mounted = undefined; globalThis.fetch = originalFetch; globalThis.localStorage = originalStorage; globalThis.window = originalWindow })
+afterEach(() => { mounted?.unmount(); mounted = undefined; globalThis.fetch = originalFetch; globalThis.localStorage = originalStorage; globalThis.window = originalWindow; globalThis.__srmTestQRCode = originalQRCode })
 const router = () => ({ replace: async () => {} })
 function baseFetch(url) {
   if (url.endsWith('/turnus-options')) return json([{ turnusCode: 'T1', turnusName: 'Zima' }])
@@ -39,6 +40,30 @@ test('account edit preserves assignments on conflict and reload explicitly disca
   const discard = v.load(); await settle(); v.decide(true); await discard
   assert.equal(v.form.displayName, 'Viewer')
   assert.deepEqual(v.form.turnusCodes, ['T1'])
+})
+
+test('changing MFA on the current account ends the revoked session without refreshing its token', async () => {
+  const ownAccount = { ...account, username: 'root', mfaEnabled: false }
+  const navigation = []
+  let profileRequests = 0
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'PATCH') return json({ ...ownAccount, mfaEnabled: true, version: 3 })
+    if (url.endsWith('/api/auth/me')) { profileRequests++; return json(user) }
+    return url.includes('/audit') ? json([])
+      : url.endsWith('/turnus-options') ? json([{ turnusCode: 'T1', turnusName: 'Zima' }])
+        : json([ownAccount])
+  }
+  mounted = await setupView('AccountsView', { replace: async path => navigation.push(path) }); await settle()
+  const v = mounted.view
+  await v.select(ownAccount)
+  v.form.mfaEnabled = true
+  await v.save()
+
+  const auth = useAuthStore()
+  assert.equal(auth.token, null)
+  assert.equal(auth.expired, true)
+  assert.equal(profileRequests, 0, 'Do not call /me with the session revoked by the MFA change')
+  assert.deepEqual(navigation, ['/login'])
 })
 
 test('creation prevents duplicate submits, sends fixed roles and clears temporary password on success', async () => {
@@ -98,6 +123,94 @@ test('account audit renders allowlisted changes as Polish text', () => {
   assert.match(auditChanges({ details: { before: account, after: { ...account, active: false, roles: ['OPERATOR'], turnusCodes: [] } } }), /Konto wyłączone/)
   assert.match(auditChanges({ details: { before: account, after: { ...account, roles: ['OPERATOR'] } } }), /Operator/)
   assert.equal(auditChanges({ details: { password: 'never display raw details' } }), '')
+})
+
+test('MFA enrollment renders a QR code from the server-provided setup URI', async () => {
+  let generatedUri, generatedOptions
+  globalThis.__srmTestQRCode = {
+    toDataURL: async (uri, options) => {
+      generatedUri = uri; generatedOptions = options
+      return 'data:image/png;base64,qr-test'
+    },
+  }
+  globalThis.fetch = async url => url.endsWith('/login')
+    ? json({ challengeToken: 'challenge-1', enrollmentRequired: true })
+    : json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/SRM%20Biuro:test?secret=JBSWY3DPEHPK3PXP' })
+  mounted = await setupView('SignInForm', router())
+  mounted.view.username = 'operator'; mounted.view.password = 'temporary-password'
+  await mounted.view.submit(); await settle()
+
+  assert.equal(generatedUri, 'otpauth://totp/SRM%20Biuro:test?secret=JBSWY3DPEHPK3PXP')
+  assert.equal(generatedOptions.width, 240)
+  assert.equal(mounted.view.setupQr, 'data:image/png;base64,qr-test')
+  assert.equal(mounted.view.setupQrError, false)
+})
+
+test('canceling while MFA setup is loading ignores the stale setup response', async () => {
+  let finishSetup
+  globalThis.fetch = async url => url.endsWith('/login')
+    ? json({ challengeToken: 'challenge-1', enrollmentRequired: true })
+    : new Promise(resolve => { finishSetup = resolve })
+  mounted = await setupView('SignInForm', router())
+  const v = mounted.view
+  v.username = 'operator'; v.password = 'temporary-password'
+  const pending = v.submit(); await settle()
+  assert.equal(v.challengeToken, 'challenge-1')
+  v.cancelMfa()
+  finishSetup(json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/test' }))
+  await pending; await settle()
+  assert.equal(v.challengeToken, '')
+  assert.equal(v.setupSecret, '')
+  assert.equal(v.loading, false)
+})
+
+test('MFA cancel does not race a verification request already in flight', async () => {
+  let finishVerify
+  globalThis.fetch = async url => url.endsWith('/login')
+    ? json({ challengeToken: 'challenge-1', enrollmentRequired: false })
+    : new Promise(resolve => { finishVerify = resolve })
+  mounted = await setupView('SignInForm', router())
+  const v = mounted.view
+  v.username = 'operator'; v.password = 'password'
+  await v.submit(); v.code = '123456'
+  const pending = v.verify(); await settle()
+  assert.equal(v.verificationPending, true)
+  v.cancelMfa()
+  assert.equal(v.challengeToken, 'challenge-1')
+  finishVerify(json({ token: 'verified-token', user: user }))
+  await pending
+  assert.equal(v.verificationPending, false)
+})
+
+test('resetting MFA is blocked while account edits are unsaved', async () => {
+  let resetCalls = 0
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/mfa/reset')) { resetCalls++; return json(account) }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.form.displayName = 'Unsaved name'
+  await v.resetMfa()
+  assert.equal(resetCalls, 0)
+  assert.equal(v.form.displayName, 'Unsaved name')
+  assert.match(v.error, /Najpierw zapisz lub odrzuć/)
+})
+
+test('session reauthentication honors the sign-in result and recovery-code handoff', async () => {
+  const auth = useAuthStore(), nav = { replace: async () => {} }
+  auth.expire('admin-token')
+  nav.currentRoute = { value: { path: '/konta', meta: { roles: ['SYS_ADMIN'] } } }
+  mounted = await setupView('App', nav)
+  const v = mounted.view
+  const response = { token: 'reauthenticated-token', user: { ...user } }
+  v.signedIn({ response, recoveryCode: 'one-time-code' })
+  assert.equal(auth.token, null, 'Do not install the new session before the one-time recovery code is acknowledged')
+  assert.equal(v.recoveryCode, 'one-time-code')
+  await v.completeSignIn(v.pendingLogin)
+  assert.equal(auth.token, 'reauthenticated-token')
+  assert.equal(v.recoveryCode, '')
 })
 
 

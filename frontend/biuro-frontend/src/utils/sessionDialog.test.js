@@ -21,13 +21,15 @@ test('expiry blocks editing, same-user login preserves screen, changed permissio
     const version = auth.screenVersion
     auth.expire(token); await settle()
     assert.equal(v.blocked, true); assert.equal(v.dialog.open, true)
-    const different = auth.login({ token, user })
-    await v.signedIn(different); await settle()
+    v.reauthenticationPending = true
+    await v.abandon()
+    assert.equal(auth.expired, true, 'Do not abandon the reauthentication dialog during MFA verification')
+    v.reauthenticationPending = false
+    await v.signedIn({ response: { token, user }, recoveryCode: '' }); await settle()
     assert.equal(auth.screenVersion, version)
     assert.equal(v.dialog.open, false); assert.deepEqual(paths, [])
     auth.expire(token); await settle()
-    const changed = auth.login({ token, user: { ...user, roles: ['VIEWER'] } })
-    await v.signedIn(changed)
+    await v.signedIn({ response: { token, user: { ...user, roles: ['VIEWER'] } }, recoveryCode: '' })
     assert.deepEqual(paths, ['/listy'])
   } finally { mounted.unmount(); globalThis.localStorage = oldStorage }
 })

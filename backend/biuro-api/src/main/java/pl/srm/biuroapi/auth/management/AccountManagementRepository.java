@@ -14,10 +14,12 @@ import java.util.Set;
 
 @Repository
 public class AccountManagementRepository {
-    private record Row(String id, String username, String name, boolean active, boolean mustChange, long version) {}
-    private static final String FIELDS = "id, username, display_name, active, password_change_required, version";
+    private record Row(String id, String username, String name, boolean active, boolean mustChange, long version,
+                       boolean mfaEnabled, boolean mfaEnrolled) {}
+    private static final String FIELDS = "id, username, display_name, active, password_change_required, version, mfa_enabled, (mfa_secret_enc IS NOT NULL) AS mfa_enrolled";
     private static final RowMapper<Row> ROW = (rs, n) -> new Row(rs.getString("id"), rs.getString("username"),
-            rs.getString("display_name"), rs.getBoolean("active"), rs.getBoolean("password_change_required"), rs.getLong("version"));
+            rs.getString("display_name"), rs.getBoolean("active"), rs.getBoolean("password_change_required"),
+            rs.getLong("version"), rs.getBoolean("mfa_enabled"), rs.getBoolean("mfa_enrolled"));
     private final JdbcTemplate jdbc;
     public AccountManagementRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
@@ -46,7 +48,8 @@ public class AccountManagementRepository {
         return view(row, roles, codes);
     }
     private AccountView view(Row row, Set<AccountRole> roles, Set<String> codes) {
-        return new AccountView(row.id(), row.username(), row.name(), row.active(), row.mustChange(), row.version(), roles, codes);
+        return new AccountView(row.id(), row.username(), row.name(), row.active(), row.mustChange(), row.version(),
+                roles, codes, row.mfaEnabled(), row.mfaEnrolled());
     }
     public boolean turnusExists(String code) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM turnus WHERE turnus_code = ?)", Boolean.class, code));
@@ -57,8 +60,8 @@ public class AccountManagementRepository {
                 WHERE a.active = TRUE AND r.role = 'SYS_ADMIN'
                 """, Long.class);
     }
-    public void update(String id, String displayName, boolean active, Set<AccountRole> roles, Set<String> codes) {
-        jdbc.update("UPDATE biuro_account SET display_name = ?, active = ?, version = version + 1 WHERE id = ?", displayName, active, id);
+    public void update(String id, String displayName, boolean active, boolean mfaEnabled, Set<AccountRole> roles, Set<String> codes) {
+        jdbc.update("UPDATE biuro_account SET display_name = ?, active = ?, mfa_enabled = ?, version = version + 1 WHERE id = ?", displayName, active, mfaEnabled, id);
         jdbc.update("DELETE FROM biuro_account_role WHERE account_id = ?", id);
         for (var role : roles) jdbc.update("INSERT INTO biuro_account_role (account_id, role) VALUES (?, ?)", id, role.name());
         replaceAssignments(id, codes);
@@ -70,4 +73,5 @@ public class AccountManagementRepository {
     public void resetPassword(String id, String hash) {
         jdbc.update("UPDATE biuro_account SET password_hash = ?, password_change_required = TRUE, version = version + 1 WHERE id = ?", hash, id);
     }
+
 }

@@ -67,6 +67,10 @@ frontend regression suites separately before release.
 - Biuro: <http://localhost:5174>
 - MailHog messages: <http://localhost:8025>
 - No database, SMTP or backend API ports are published to the host.
+- Local HTTP only: set `BIURO_MFA_COOKIE_SECURE=false` in the private env file
+  if you need the trusted-device cookie to work consistently across browsers.
+  The `Secure` cookie exception for `localhost` is browser-dependent. Keep this
+  setting `true` for HTTPS deployments, including the VPS.
 - Both frontend images build with `VITE_API_BASE_URL=/`. Nginx proxies `/api/`
   to the respective API, preserving authentication and HTTP status codes.
   The Registration proxy allows POST participant/staff and GET catalogue/staff-options
