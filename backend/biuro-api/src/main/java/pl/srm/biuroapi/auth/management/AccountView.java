@@ -5,6 +5,6 @@ import java.util.Set;
 
 public record AccountView(String id, String username, String displayName, boolean active,
                           boolean passwordChangeRequired, long version, Set<AccountRole> roles,
-                          Set<String> turnusCodes) {
+                          Set<String> turnusCodes, boolean mfaEnabled, boolean mfaEnrolled) {
     public AccountView { roles = Set.copyOf(roles); turnusCodes = Set.copyOf(turnusCodes); }
 }

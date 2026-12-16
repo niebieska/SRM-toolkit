@@ -11,6 +11,8 @@ export async function setupView(name, router) {
   globalThis[key] = router
   source = source.replace(/import .* from 'vue-router'/, `const useRouter = () => globalThis.${key}; const onBeforeRouteLeave = fn => { globalThis.${key}.guard = fn };`)
   source = source.replace(/import (\w+) from '.*\.vue'/g, 'const $1 = {}')
+  source = source.replace(/import QRCode from 'qrcode'/,
+    "const QRCode = globalThis.__srmTestQRCode || { toDataURL: async () => 'data:image/png;base64,test' }")
   source = source.replace(/from '([^']+)'/g, (match, path) => {
     if (path === 'vue') return `from '${import.meta.resolve('vue')}'`
     return path.startsWith('.') ? `from '${new URL(path, file).href}'` : match
