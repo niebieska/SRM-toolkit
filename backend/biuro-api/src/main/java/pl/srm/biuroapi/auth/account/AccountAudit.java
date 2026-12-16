@@ -14,7 +14,9 @@ import java.util.Map;
 public class AccountAudit {
     public enum Event {
         BOOTSTRAP_ADMIN, ACCOUNT_CREATED, ACCOUNT_UPDATED, PASSWORD_RESET,
-        PASSWORD_CHANGED, LOGIN_SUCCEEDED, LOGIN_FAILED, LOGOUT
+        PASSWORD_CHANGED, LOGIN_SUCCEEDED, LOGIN_FAILED, LOGOUT,
+        MFA_SETTING_CHANGED, MFA_ENROLLED, MFA_SUCCEEDED, MFA_FAILED, MFA_PUK_USED,
+        MFA_ENROLLMENT_STARTED, MFA_ENROLLMENT_RESET, MFA_DEVICE_TRUSTED, MFA_TRUST_REVOKED
     }
     public record Entry(long id, Instant occurredAt, String actorAccountId, String actorUsername,
                         String targetAccountId, Event event, Map<String, Object> details) {}
