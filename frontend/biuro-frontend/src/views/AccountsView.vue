@@ -20,6 +20,12 @@ const { prompt, confirm, decide } = createDiscardConfirmation()
 let historySequence = 0
 const filtered = computed(() => accounts.value.filter(a => `${a.username} ${a.displayName}`.toLocaleLowerCase('pl').includes(search.value.toLocaleLowerCase('pl'))))
 const dirty = computed(() => selected.value !== null && (JSON.stringify(form) !== original.value || password.value || resetPassword.value))
+const mfaResetDisabledReason = computed(() => {
+  if (busy.value) return 'Trwa inna operacja na koncie.'
+  if (loading.value) return 'Trwa ładowanie danych konta.'
+  if (dirty.value) return 'Zapisz lub odrzuć zmiany konta przed resetem MFA.'
+  return ''
+})
 const isNew = computed(() => selected.value === 'new')
 function apply(account) {
   Object.assign(form, { username: account?.username || '', displayName: account?.displayName || '',
@@ -54,7 +60,8 @@ async function load() {
       if (row) apply(row)
       else selected.value = null
     }
-    await history()
+    // Account audit is independent of account loading; it must not block MFA actions.
+    void history()
   } catch (e) { error.value = e.message }
   finally { loading.value = false }
 }
@@ -99,13 +106,13 @@ async function save() {
     selected.value = row.id; apply(row)
     success.value = 'Konto zostało zapisane.'
     await refreshOwnProfile(row, previousMfaEnabled !== row.mfaEnabled)
-    if (!auth.expired && auth.isAdmin) await history()
+    if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
 async function resetMfa() {
-  if (busy.value || loading.value || !selected.value || isNew.value) return
-  if (dirty.value) { error.value = 'Najpierw zapisz lub odrzuć zmiany konta.'; return }
+  if (mfaResetDisabledReason.value || !selected.value || isNew.value) return
+
   if (!window.confirm('Reset MFA unieważni sesje i zaufane przeglądarki. Użytkownik będzie musiał skonfigurować authenticator ponownie. Kontynuować?')) return
   error.value = ''; success.value = ''; busy.value = true
   try {
@@ -113,7 +120,7 @@ async function resetMfa() {
     accounts.value = accounts.value.map(item => item.id === row.id ? row : item)
     apply(row); success.value = 'MFA zresetowane. Użytkownik skonfiguruje authenticator ponownie przy następnym logowaniu.'
     await refreshOwnProfile(row, row.username === auth.user?.username)
-    if (!auth.expired && auth.isAdmin) await history()
+    if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
@@ -129,7 +136,7 @@ async function reset() {
     accounts.value = accounts.value.map(a => a.id === row.id ? row : a)
     apply(row); success.value = 'Hasło zresetowane. Przekaż hasło tymczasowe użytkownikowi bezpiecznym kanałem.'
     await refreshOwnProfile(row)
-    if (!auth.expired && auth.isAdmin) await history()
+    if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
@@ -206,8 +213,8 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
         <section v-if="!isNew && form.mfaEnabled" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Uwierzytelnianie MFA</h3>
           <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Użytkownik skonfiguruje authenticator ponownie.</p>
-          <button type="button" :disabled="busy || loading || dirty" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
-          <p v-if="dirty" class="text-sm text-amber-800">Zapisz lub odrzuć zmiany konta przed resetem MFA.</p>
+          <button type="button" :disabled="!!mfaResetDisabledReason" :aria-describedby="mfaResetDisabledReason ? 'mfa-reset-disabled-reason' : undefined" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
+          <p v-if="mfaResetDisabledReason" id="mfa-reset-disabled-reason" role="status" class="text-sm text-amber-800">{{ mfaResetDisabledReason }}</p>
         </section>
         <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Historia konta</h3><p class="text-xs text-slate-500">Ostatnie 100 zdarzeń</p>
