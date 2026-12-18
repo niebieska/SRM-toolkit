@@ -136,7 +136,7 @@ async function resetMfa() {
   try {
     const row = await resetAccountMfa(auth.token, selected.value, form.version)
     accounts.value = accounts.value.map(item => item.id === row.id ? row : item)
-    apply(row); success.value = 'MFA zresetowane. Użytkownik skonfiguruje authenticator ponownie przy następnym logowaniu.'
+    apply(row); success.value = 'MFA zresetowane. Przy następnym logowaniu użytkownik ponownie skonfiguruje aplikację uwierzytelniającą.'
     await refreshOwnProfile(row, row.username === auth.user?.username)
     if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
@@ -204,8 +204,8 @@ onBeforeUnmount(() => {
             <label class="block text-sm">Login<input v-model="form.username" :disabled="!isNew" autocomplete="off" required minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" class="mt-1 w-full rounded border px-3 py-2 disabled:bg-slate-100" /></label>
             <label class="block text-sm">Nazwa użytkownika<input v-model="form.displayName" required maxlength="150" class="mt-1 w-full rounded border px-3 py-2" /></label>
             <label v-if="!isNew" class="flex items-center gap-2 text-sm"><input v-model="form.active" type="checkbox" />Konto aktywne</label>
-            <label class="flex items-start gap-2 text-sm"><input v-model="form.mfaEnabled" type="checkbox" class="mt-1" /><span><strong>Wymagaj MFA</strong><span class="block text-xs text-slate-600">Przy włączeniu konto zostanie wylogowane. Użytkownik skonfiguruje authenticator przy następnym logowaniu.</span></span></label>
-            <p v-if="!isNew && form.mfaEnabled" class="text-xs text-slate-600">Stan konfiguracji: {{ accounts.find(a => a.id === selected)?.mfaEnrolled ? 'authenticator skonfigurowany' : 'wymagany enrolment' }}.</p>
+            <label class="flex items-start gap-2 text-sm"><input v-model="form.mfaEnabled" type="checkbox" class="mt-1" /><span><strong>Wymagaj MFA</strong><span class="block text-xs text-slate-600">Przy włączeniu konto zostanie wylogowane. Przy następnym logowaniu użytkownik skonfiguruje aplikację uwierzytelniającą.</span></span></label>
+            <p v-if="!isNew && form.mfaEnabled" class="text-xs text-slate-600">Stan konfiguracji: {{ accounts.find(a => a.id === selected)?.mfaEnrolled ? 'aplikacja uwierzytelniająca skonfigurowana' : 'wymagana konfiguracja aplikacji uwierzytelniającej' }}.</p>
             <fieldset class="space-y-2 rounded border p-3"><legend class="px-1 text-sm font-semibold">Role</legend>
               <label v-for="(label, role) in roleLabels" :key="role" class="flex items-center gap-2 text-sm"><input v-model="form.roles" :value="role" type="checkbox" />{{ label }}</label>
               <p class="text-xs text-slate-600">Administrator zarządza kontami. Operator ma pełny dostęp do obsługi turnusów i zgłoszeń. Obserwator ma dostęp do przypisanych turnusów i list.</p>
@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
         </section>
         <section v-if="!isNew && form.mfaEnabled" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Uwierzytelnianie MFA</h3>
-          <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Użytkownik skonfiguruje authenticator ponownie.</p>
+          <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Przy następnym logowaniu użytkownik ponownie skonfiguruje aplikację uwierzytelniającą.</p>
           <button type="button" :disabled="!!mfaResetDisabledReason" :aria-describedby="mfaResetDisabledReason ? 'mfa-reset-disabled-reason' : undefined" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
           <p v-if="mfaResetDisabledReason" id="mfa-reset-disabled-reason" role="status" class="text-sm text-amber-800">{{ mfaResetDisabledReason }}</p>
         </section>
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
       <div class="flex min-h-full items-center justify-center">
         <section class="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl">
           <h2 id="mfa-reset-title" class="text-lg font-semibold text-slate-900">Potwierdź reset MFA</h2>
-          <p id="mfa-reset-description" class="text-sm leading-6 text-slate-700">Reset unieważni wszystkie aktywne sesje i zaufane przeglądarki. Użytkownik będzie musiał ponownie skonfigurować aplikację uwierzytelniającą.</p>
+          <p id="mfa-reset-description" class="text-sm leading-6 text-slate-700">Reset unieważni wszystkie aktywne sesje i zaufane przeglądarki. Przy następnym logowaniu użytkownik ponownie skonfiguruje aplikację uwierzytelniającą.</p>
           <div class="flex justify-end gap-2">
             <button type="button" autofocus class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500" @click="finishMfaResetConfirmation(false)">Anuluj</button>
             <button type="button" class="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2" @click="finishMfaResetConfirmation(true)">Resetuj MFA</button>
