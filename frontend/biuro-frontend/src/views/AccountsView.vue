@@ -15,6 +15,8 @@ const accounts = ref([]), turnuses = ref([]), loading = ref(false), busy = ref(f
 const error = ref(''), success = ref(''), search = ref(''), selected = ref(null), original = ref('')
 const password = ref(''), confirmation = ref(''), resetPassword = ref(''), resetConfirmation = ref('')
 const resetOpen = ref(false), audit = ref([]), auditError = ref(''), auditLoading = ref(false)
+const mfaResetDialog = ref(null)
+let resolveMfaResetConfirmation = null
 const form = reactive({ username: '', displayName: '', active: true, mfaEnabled: false, roles: [], turnusCodes: [], version: 0 })
 const { prompt, confirm, decide } = createDiscardConfirmation()
 let historySequence = 0
@@ -110,10 +112,26 @@ async function save() {
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
+function requestMfaResetConfirmation() {
+  return new Promise(resolve => {
+    resolveMfaResetConfirmation = resolve
+    mfaResetDialog.value?.showModal()
+  })
+}
+function finishMfaResetConfirmation(confirmed) {
+  const resolve = resolveMfaResetConfirmation
+  resolveMfaResetConfirmation = null
+  if (mfaResetDialog.value?.open) mfaResetDialog.value.close()
+  resolve?.(confirmed)
+}
+function cancelMfaResetConfirmation(event) {
+  event.preventDefault()
+  finishMfaResetConfirmation(false)
+}
 async function resetMfa() {
   if (mfaResetDisabledReason.value || !selected.value || isNew.value) return
 
-  if (!window.confirm('Reset MFA unieważni sesje i zaufane przeglądarki. Użytkownik będzie musiał skonfigurować authenticator ponownie. Kontynuować?')) return
+  if (!await requestMfaResetConfirmation()) return
   error.value = ''; success.value = ''; busy.value = true
   try {
     const row = await resetAccountMfa(auth.token, selected.value, form.version)
@@ -144,7 +162,12 @@ function canLeave() { return !auth.isAdmin || !auth.isAuthenticated || (!busy.va
 function beforeUnload(event) { if (dirty.value || busy.value) { event.preventDefault(); event.returnValue = '' } }
 onBeforeRouteLeave(canLeave)
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); load() })
-onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventListener('beforeunload', beforeUnload) })
+onBeforeUnmount(() => {
+  historySequence++
+  decide(false)
+  finishMfaResetConfirmation(false)
+  window.removeEventListener('beforeunload', beforeUnload)
+})
 </script>
 <template>
   <main class="min-h-screen p-4 md:p-8"><div class="mx-auto max-w-6xl space-y-6">
@@ -229,6 +252,18 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
       </div>
       <p v-else class="rounded-xl border bg-white p-5 text-slate-600">Wybierz konto lub dodaj nowe.</p>
     </div>
+    <dialog ref="mfaResetDialog" aria-modal="true" aria-labelledby="mfa-reset-title" aria-describedby="mfa-reset-description" class="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-3 backdrop:bg-black/40 sm:p-4" @cancel="cancelMfaResetConfirmation">
+      <div class="flex min-h-full items-center justify-center">
+        <section class="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl">
+          <h2 id="mfa-reset-title" class="text-lg font-semibold text-slate-900">Potwierdź reset MFA</h2>
+          <p id="mfa-reset-description" class="text-sm leading-6 text-slate-700">Reset unieważni wszystkie aktywne sesje i zaufane przeglądarki. Użytkownik będzie musiał ponownie skonfigurować aplikację uwierzytelniającą.</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" autofocus class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500" @click="finishMfaResetConfirmation(false)">Anuluj</button>
+            <button type="button" class="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2" @click="finishMfaResetConfirmation(true)">Resetuj MFA</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
     <DiscardChangesDialog v-if="prompt" :kind="prompt.kind" @stay="decide(false)" @discard="decide(true)" />
   </div></main>
 </template>
