@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import BiuroHeader from '../components/BiuroHeader.vue'
+import PasswordInput from '../components/PasswordInput.vue'
 import DiscardChangesDialog from '../components/DiscardChangesDialog.vue'
 import { createDiscardConfirmation } from '../utils/discardConfirmation.js'
 import { useAuthStore } from '../stores/auth.js'
@@ -186,8 +187,8 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
               <p v-if="!turnuses.length" class="text-sm text-slate-600">Brak zdefiniowanych turnusów.</p>
             </fieldset>
             <template v-if="isNew">
-              <label class="block text-sm">Hasło tymczasowe<input v-model="password" type="password" autocomplete="new-password" required class="mt-1 w-full rounded border px-3 py-2" /></label>
-              <label class="block text-sm">Powtórz hasło<input v-model="confirmation" type="password" autocomplete="new-password" required class="mt-1 w-full rounded border px-3 py-2" /></label>
+              <PasswordInput v-model="password" label="Hasło tymczasowe" autocomplete="new-password" required class="w-full rounded border px-3 py-2" />
+              <PasswordInput v-model="confirmation" label="Powtórz hasło" autocomplete="new-password" required class="w-full rounded border px-3 py-2" />
               <p class="text-xs text-slate-600">Minimum 12 znaków, maksimum 72 bajty UTF-8. Użytkownik zmieni hasło przy pierwszym logowaniu. Przekaż je bezpiecznym kanałem.</p>
             </template>
             <button class="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" :disabled="busy || loading">{{ busy ? 'Zapisywanie…' : isNew ? 'Utwórz konto' : 'Zapisz zmiany' }}</button>
@@ -197,8 +198,8 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
           <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded text-sm font-semibold underline" @click="resetOpen = !resetOpen">Reset hasła</button>
           <form v-if="resetOpen" class="space-y-3" novalidate @submit.prevent="reset">
             <p class="text-sm text-slate-600">Reset zakończy wszystkie sesje użytkownika i wymusi zmianę hasła. Reset własnego konta wymaga ponownego logowania.</p>
-            <label class="block text-sm">Nowe hasło tymczasowe<input v-model="resetPassword" type="password" autocomplete="new-password" required :disabled="busy" class="mt-1 w-full rounded border px-3 py-2" /></label>
-            <label class="block text-sm">Powtórz hasło<input v-model="resetConfirmation" type="password" autocomplete="new-password" required :disabled="busy" class="mt-1 w-full rounded border px-3 py-2" /></label>
+            <PasswordInput v-model="resetPassword" label="Nowe hasło tymczasowe" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
+            <PasswordInput v-model="resetConfirmation" label="Powtórz hasło" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
             <button :disabled="busy" class="rounded border border-red-300 px-4 py-2 text-red-800 disabled:opacity-50">{{ busy ? 'Resetowanie…' : 'Zresetuj hasło i zakończ sesje' }}</button>
           </form>
         </section>

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import BiuroHeader from '../components/BiuroHeader.vue'
+import PasswordInput from '../components/PasswordInput.vue'
 import { useAuthStore } from '../stores/auth.js'
 import { changePassword } from '../api/authApi.js'
 import { passwordError } from '../utils/accountAccess.js'
@@ -38,10 +39,10 @@ async function submit() {
       <p v-if="auth.user?.passwordChangeRequired" class="text-sm text-slate-600">Przed rozpoczęciem pracy ustaw własne hasło.</p>
       <form class="space-y-4" novalidate @submit.prevent="submit">
         <fieldset :disabled="busy" class="space-y-4">
-        <label class="block text-sm">Obecne hasło<input v-model="current" type="password" autocomplete="current-password" required class="mt-1 w-full rounded border px-3 py-2" /></label>
-        <label class="block text-sm">Nowe hasło<input v-model="password" type="password" autocomplete="new-password" required aria-describedby="password-help" class="mt-1 w-full rounded border px-3 py-2" /></label>
+        <PasswordInput v-model="current" label="Obecne hasło" autocomplete="current-password" required class="w-full rounded border px-3 py-2" />
+        <PasswordInput v-model="password" label="Nowe hasło" autocomplete="new-password" required aria-describedby="password-help" class="w-full rounded border px-3 py-2" />
         <p id="password-help" class="text-sm text-slate-600">Co najmniej 12 znaków, najwyżej 72 bajty UTF-8.</p>
-        <label class="block text-sm">Powtórz nowe hasło<input v-model="confirmation" type="password" autocomplete="new-password" required class="mt-1 w-full rounded border px-3 py-2" /></label>
+        <PasswordInput v-model="confirmation" label="Powtórz nowe hasło" autocomplete="new-password" required class="w-full rounded border px-3 py-2" />
         <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
         <button :disabled="busy" class="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50">{{ busy ? 'Zapisywanie…' : 'Zmień hasło' }}</button>
         </fieldset>
