@@ -195,7 +195,79 @@ test('resetting MFA is blocked while account edits are unsaved', async () => {
   await v.resetMfa()
   assert.equal(resetCalls, 0)
   assert.equal(v.form.displayName, 'Unsaved name')
-  assert.match(v.error, /Najpierw zapisz lub odrzuć/)
+  assert.equal(v.mfaResetDisabledReason, 'Zapisz lub odrzuć zmiany konta przed resetem MFA.')
+  assert.equal(v.error, '')
+})
+
+test('MFA reset runs only after its confirmation dialog is accepted', async () => {
+  let resetCalls = 0
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/mfa/reset')) { resetCalls++; return json({ ...account, mfaEnabled: true, version: 3 }) }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.mfaResetDialog = {
+    open: false,
+    showModal() { this.open = true; v.finishMfaResetConfirmation(true) },
+    close() { this.open = false },
+  }
+
+  await v.resetMfa()
+
+  assert.equal(resetCalls, 1)
+  assert.equal(v.busy, false)
+  assert.match(v.success, /MFA zresetowane/)
+  assert.equal(v.mfaResetDialog.open, false)
+})
+
+test('canceling the MFA reset dialog does not send a reset request', async () => {
+  let resetCalls = 0
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/mfa/reset')) { resetCalls++; return json(account) }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.mfaResetDialog = {
+    open: false,
+    showModal() { this.open = true },
+    close() { this.open = false },
+  }
+
+  const pending = v.resetMfa()
+  const event = { preventDefault() { this.defaultPrevented = true } }
+  v.cancelMfaResetConfirmation(event)
+  await pending
+
+  assert.equal(event.defaultPrevented, true)
+  assert.equal(resetCalls, 0)
+  assert.equal(v.mfaResetDialog.open, false)
+})
+
+test('unmounting AccountsView cancels a pending MFA reset confirmation', async () => {
+  let resetCalls = 0
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/mfa/reset')) { resetCalls++; return json(account) }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.mfaResetDialog = {
+    open: false,
+    showModal() { this.open = true },
+    close() { this.open = false },
+  }
+
+  const pending = v.resetMfa()
+  mounted.unmount(); mounted = undefined
+  await pending
+
+  assert.equal(resetCalls, 0)
+  assert.equal(v.mfaResetDialog.open, false)
 })
 
 test('session reauthentication honors the sign-in result and recovery-code handoff', async () => {
