@@ -224,10 +224,11 @@ onBeforeUnmount(() => {
             <button class="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" :disabled="busy || loading">{{ busy ? 'Zapisywanie…' : isNew ? 'Utwórz konto' : 'Zapisz zmiany' }}</button>
           </fieldset></form>
         </section>
-        <section v-if="!isNew" class="space-y-4 rounded-xl border bg-white p-5">
-          <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded text-sm font-semibold underline" @click="resetOpen = !resetOpen">Reset hasła</button>
+        <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
+          <h3 class="text-lg font-semibold">Reset hasła</h3>
+          <p class="text-sm text-slate-600">Reset zakończy wszystkie sesje użytkownika i wymusi zmianę hasła. Reset własnego konta wymaga ponownego logowania.</p>
+          <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetOpen = !resetOpen">{{ resetOpen ? 'Anuluj' : 'Resetuj hasło' }}</button>
           <form v-if="resetOpen" class="space-y-3" novalidate @submit.prevent="reset">
-            <p class="text-sm text-slate-600">Reset zakończy wszystkie sesje użytkownika i wymusi zmianę hasła. Reset własnego konta wymaga ponownego logowania.</p>
             <PasswordInput v-model="resetPassword" label="Nowe hasło tymczasowe" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
             <PasswordInput v-model="resetConfirmation" label="Powtórz hasło" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
             <button :disabled="busy" class="rounded border border-red-300 px-4 py-2 text-red-800 disabled:opacity-50">{{ busy ? 'Resetowanie…' : 'Zresetuj hasło i zakończ sesje' }}</button>
