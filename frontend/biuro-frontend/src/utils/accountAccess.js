@@ -2,6 +2,7 @@ export const roleLabels = { SYS_ADMIN: 'Administrator systemu', OPERATOR: 'Opera
 export function hasRole(user, role) { return !user?.passwordChangeRequired && user?.roles?.includes(role) === true }
 export function homeFor(user) {
   if (user?.passwordChangeRequired) return '/haslo'
+  if (user?.privacyAcknowledgementRequired) return '/ochrona-danych'
   if (hasRole(user, 'OPERATOR')) return '/dashboard'
   if (hasRole(user, 'SYS_ADMIN')) return '/konta'
   if (hasRole(user, 'VIEWER')) return '/listy'

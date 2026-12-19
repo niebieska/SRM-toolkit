@@ -25,6 +25,8 @@ test('roles are additive; SYS_ADMIN has no operational access; mandatory change 
   assert.equal(homeFor(user(['SYS_ADMIN', 'OPERATOR', 'VIEWER'])), '/dashboard')
   assert.equal(homeFor(user(['VIEWER'])), '/listy')
   assert.equal(homeFor({ ...user(), passwordChangeRequired: true }), '/haslo')
+  assert.equal(homeFor({ ...user(['VIEWER']), passwordChangeRequired: true, privacyAcknowledgementRequired: true }), '/haslo')
+  assert.equal(homeFor({ ...user(['VIEWER']), privacyAcknowledgementRequired: true }), '/ochrona-danych')
   assert.equal(hasRole({ ...user(), passwordChangeRequired: true }, 'OPERATOR'), false)
   assert.equal(tokenExpiry('malformed'), 0)
   assert.ok(passwordError('😀'.repeat(19)))

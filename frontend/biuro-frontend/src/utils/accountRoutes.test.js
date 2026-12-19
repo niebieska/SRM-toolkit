@@ -48,6 +48,25 @@ test('mandatory password change overrides every role and deep link', async () =>
   assert.equal(await router.guard(route('/haslo')), true)
 })
 
+test('viewer must change password before acknowledging privacy policy', async () => {
+  let current = { ...profile(['VIEWER']), passwordChangeRequired: true, privacyAcknowledgementRequired: true }
+  loggedIn(current)
+  globalThis.fetch = async () => new Response(JSON.stringify(current))
+
+  assert.equal(await router.guard(route('/listy')), '/haslo')
+  assert.equal(await router.guard(route('/ochrona-danych')), '/haslo')
+  assert.equal(await router.guard(route('/haslo')), true)
+
+  current = { ...current, passwordChangeRequired: false }
+  assert.equal(await router.guard(route('/haslo')), '/ochrona-danych')
+  assert.equal(await router.guard(route('/listy')), '/ochrona-danych')
+  assert.equal(await router.guard(route('/ochrona-danych')), true)
+
+  current = { ...current, privacyAcknowledgementRequired: false }
+  assert.equal(await router.guard(route('/ochrona-danych')), '/listy')
+  assert.equal(await router.guard(route('/listy')), true)
+})
+
 test('role removal is checked at navigation; outage preserves token and renders no protected page', async () => {
   const auth = useAuthStore()
   loggedIn(profile(['SYS_ADMIN', 'OPERATOR']))
