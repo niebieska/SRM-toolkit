@@ -15,11 +15,19 @@ const accounts = ref([]), turnuses = ref([]), loading = ref(false), busy = ref(f
 const error = ref(''), success = ref(''), search = ref(''), selected = ref(null), original = ref('')
 const password = ref(''), confirmation = ref(''), resetPassword = ref(''), resetConfirmation = ref('')
 const resetOpen = ref(false), audit = ref([]), auditError = ref(''), auditLoading = ref(false)
+const mfaResetDialog = ref(null)
+let resolveMfaResetConfirmation = null
 const form = reactive({ username: '', displayName: '', active: true, mfaEnabled: false, roles: [], turnusCodes: [], version: 0 })
 const { prompt, confirm, decide } = createDiscardConfirmation()
 let historySequence = 0
 const filtered = computed(() => accounts.value.filter(a => `${a.username} ${a.displayName}`.toLocaleLowerCase('pl').includes(search.value.toLocaleLowerCase('pl'))))
 const dirty = computed(() => selected.value !== null && (JSON.stringify(form) !== original.value || password.value || resetPassword.value))
+const mfaResetDisabledReason = computed(() => {
+  if (busy.value) return 'Trwa inna operacja na koncie.'
+  if (loading.value) return 'Trwa ładowanie danych konta.'
+  if (dirty.value) return 'Zapisz lub odrzuć zmiany konta przed resetem MFA.'
+  return ''
+})
 const isNew = computed(() => selected.value === 'new')
 function apply(account) {
   Object.assign(form, { username: account?.username || '', displayName: account?.displayName || '',
@@ -27,6 +35,15 @@ function apply(account) {
     roles: [...(account?.roles || [])], turnusCodes: [...(account?.turnusCodes || [])], version: account?.version ?? 0 })
   original.value = JSON.stringify(form)
   password.value = ''; confirmation.value = ''; resetPassword.value = ''; resetConfirmation.value = ''; resetOpen.value = false
+}
+function togglePasswordReset() {
+  if (busy.value || loading.value) return
+  if (resetOpen.value) {
+    resetPassword.value = ''
+    resetConfirmation.value = ''
+    error.value = ''
+  }
+  resetOpen.value = !resetOpen.value
 }
 async function history() {
   const sequence = ++historySequence
@@ -54,7 +71,8 @@ async function load() {
       if (row) apply(row)
       else selected.value = null
     }
-    await history()
+    // Account audit is independent of account loading; it must not block MFA actions.
+    void history()
   } catch (e) { error.value = e.message }
   finally { loading.value = false }
 }
@@ -99,21 +117,37 @@ async function save() {
     selected.value = row.id; apply(row)
     success.value = 'Konto zostało zapisane.'
     await refreshOwnProfile(row, previousMfaEnabled !== row.mfaEnabled)
-    if (!auth.expired && auth.isAdmin) await history()
+    if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
+function requestMfaResetConfirmation() {
+  return new Promise(resolve => {
+    resolveMfaResetConfirmation = resolve
+    mfaResetDialog.value?.showModal()
+  })
+}
+function finishMfaResetConfirmation(confirmed) {
+  const resolve = resolveMfaResetConfirmation
+  resolveMfaResetConfirmation = null
+  if (mfaResetDialog.value?.open) mfaResetDialog.value.close()
+  resolve?.(confirmed)
+}
+function cancelMfaResetConfirmation(event) {
+  event.preventDefault()
+  finishMfaResetConfirmation(false)
+}
 async function resetMfa() {
-  if (busy.value || loading.value || !selected.value || isNew.value) return
-  if (dirty.value) { error.value = 'Najpierw zapisz lub odrzuć zmiany konta.'; return }
-  if (!window.confirm('Reset MFA unieważni sesje i zaufane przeglądarki. Użytkownik będzie musiał skonfigurować authenticator ponownie. Kontynuować?')) return
+  if (mfaResetDisabledReason.value || !selected.value || isNew.value) return
+
+  if (!await requestMfaResetConfirmation()) return
   error.value = ''; success.value = ''; busy.value = true
   try {
     const row = await resetAccountMfa(auth.token, selected.value, form.version)
     accounts.value = accounts.value.map(item => item.id === row.id ? row : item)
-    apply(row); success.value = 'MFA zresetowane. Użytkownik skonfiguruje authenticator ponownie przy następnym logowaniu.'
+    apply(row); success.value = 'MFA zresetowane. Przy następnym logowaniu użytkownik ponownie skonfiguruje aplikację uwierzytelniającą.'
     await refreshOwnProfile(row, row.username === auth.user?.username)
-    if (!auth.expired && auth.isAdmin) await history()
+    if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
@@ -129,7 +163,7 @@ async function reset() {
     accounts.value = accounts.value.map(a => a.id === row.id ? row : a)
     apply(row); success.value = 'Hasło zresetowane. Przekaż hasło tymczasowe użytkownikowi bezpiecznym kanałem.'
     await refreshOwnProfile(row)
-    if (!auth.expired && auth.isAdmin) await history()
+    if (!auth.expired && auth.isAdmin) void history()
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
@@ -137,7 +171,12 @@ function canLeave() { return !auth.isAdmin || !auth.isAuthenticated || (!busy.va
 function beforeUnload(event) { if (dirty.value || busy.value) { event.preventDefault(); event.returnValue = '' } }
 onBeforeRouteLeave(canLeave)
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); load() })
-onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventListener('beforeunload', beforeUnload) })
+onBeforeUnmount(() => {
+  historySequence++
+  decide(false)
+  finishMfaResetConfirmation(false)
+  window.removeEventListener('beforeunload', beforeUnload)
+})
 </script>
 <template>
   <main class="min-h-screen p-4 md:p-8"><div class="mx-auto max-w-6xl space-y-6">
@@ -174,8 +213,8 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
             <label class="block text-sm">Login<input v-model="form.username" :disabled="!isNew" autocomplete="off" required minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" class="mt-1 w-full rounded border px-3 py-2 disabled:bg-slate-100" /></label>
             <label class="block text-sm">Nazwa użytkownika<input v-model="form.displayName" required maxlength="150" class="mt-1 w-full rounded border px-3 py-2" /></label>
             <label v-if="!isNew" class="flex items-center gap-2 text-sm"><input v-model="form.active" type="checkbox" />Konto aktywne</label>
-            <label class="flex items-start gap-2 text-sm"><input v-model="form.mfaEnabled" type="checkbox" class="mt-1" /><span><strong>Wymagaj MFA</strong><span class="block text-xs text-slate-600">Przy włączeniu konto zostanie wylogowane. Użytkownik skonfiguruje authenticator przy następnym logowaniu.</span></span></label>
-            <p v-if="!isNew && form.mfaEnabled" class="text-xs text-slate-600">Stan konfiguracji: {{ accounts.find(a => a.id === selected)?.mfaEnrolled ? 'authenticator skonfigurowany' : 'wymagany enrolment' }}.</p>
+            <label class="flex items-start gap-2 text-sm"><input v-model="form.mfaEnabled" type="checkbox" class="mt-1" /><span><strong>Wymagaj MFA</strong><span class="block text-xs text-slate-600">Przy włączeniu konto zostanie wylogowane. Przy następnym logowaniu użytkownik skonfiguruje aplikację uwierzytelniającą.</span></span></label>
+            <p v-if="!isNew && form.mfaEnabled" class="text-xs text-slate-600">Stan konfiguracji: {{ accounts.find(a => a.id === selected)?.mfaEnrolled ? 'aplikacja uwierzytelniająca skonfigurowana' : 'wymagana konfiguracja aplikacji uwierzytelniającej' }}.</p>
             <fieldset class="space-y-2 rounded border p-3"><legend class="px-1 text-sm font-semibold">Role</legend>
               <label v-for="(label, role) in roleLabels" :key="role" class="flex items-center gap-2 text-sm"><input v-model="form.roles" :value="role" type="checkbox" />{{ label }}</label>
               <p class="text-xs text-slate-600">Administrator zarządza kontami. Operator ma pełny dostęp do obsługi turnusów i zgłoszeń. Obserwator ma dostęp do przypisanych turnusów i list.</p>
@@ -194,10 +233,11 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
             <button class="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" :disabled="busy || loading">{{ busy ? 'Zapisywanie…' : isNew ? 'Utwórz konto' : 'Zapisz zmiany' }}</button>
           </fieldset></form>
         </section>
-        <section v-if="!isNew" class="space-y-4 rounded-xl border bg-white p-5">
-          <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded text-sm font-semibold underline" @click="resetOpen = !resetOpen">Reset hasła</button>
+        <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
+          <h3 class="text-lg font-semibold">Reset hasła</h3>
+          <p class="text-sm text-slate-600">Reset zakończy wszystkie sesje użytkownika i wymusi zmianę hasła. Reset własnego konta wymaga ponownego logowania.</p>
+          <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="togglePasswordReset">{{ resetOpen ? 'Anuluj' : 'Resetuj hasło' }}</button>
           <form v-if="resetOpen" class="space-y-3" novalidate @submit.prevent="reset">
-            <p class="text-sm text-slate-600">Reset zakończy wszystkie sesje użytkownika i wymusi zmianę hasła. Reset własnego konta wymaga ponownego logowania.</p>
             <PasswordInput v-model="resetPassword" label="Nowe hasło tymczasowe" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
             <PasswordInput v-model="resetConfirmation" label="Powtórz hasło" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
             <button :disabled="busy" class="rounded border border-red-300 px-4 py-2 text-red-800 disabled:opacity-50">{{ busy ? 'Resetowanie…' : 'Zresetuj hasło i zakończ sesje' }}</button>
@@ -205,9 +245,9 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
         </section>
         <section v-if="!isNew && form.mfaEnabled" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Uwierzytelnianie MFA</h3>
-          <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Użytkownik skonfiguruje authenticator ponownie.</p>
-          <button type="button" :disabled="busy || loading || dirty" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
-          <p v-if="dirty" class="text-sm text-amber-800">Zapisz lub odrzuć zmiany konta przed resetem MFA.</p>
+          <p class="text-sm text-slate-600">Reset unieważni aktywne sesje i zaufane przeglądarki. Przy następnym logowaniu użytkownik ponownie skonfiguruje aplikację uwierzytelniającą.</p>
+          <button type="button" :disabled="!!mfaResetDisabledReason" :aria-describedby="mfaResetDisabledReason ? 'mfa-reset-disabled-reason' : undefined" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetMfa">Resetuj MFA</button>
+          <p v-if="mfaResetDisabledReason" id="mfa-reset-disabled-reason" role="status" class="text-sm text-amber-800">{{ mfaResetDisabledReason }}</p>
         </section>
         <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Historia konta</h3><p class="text-xs text-slate-500">Ostatnie 100 zdarzeń</p>
@@ -222,6 +262,18 @@ onBeforeUnmount(() => { historySequence++; decide(false); window.removeEventList
       </div>
       <p v-else class="rounded-xl border bg-white p-5 text-slate-600">Wybierz konto lub dodaj nowe.</p>
     </div>
+    <dialog ref="mfaResetDialog" aria-modal="true" aria-labelledby="mfa-reset-title" aria-describedby="mfa-reset-description" class="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-3 backdrop:bg-black/40 sm:p-4" @cancel="cancelMfaResetConfirmation">
+      <div class="flex min-h-full items-center justify-center">
+        <section class="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl">
+          <h2 id="mfa-reset-title" class="text-lg font-semibold text-slate-900">Potwierdź reset MFA</h2>
+          <p id="mfa-reset-description" class="text-sm leading-6 text-slate-700">Reset unieważni wszystkie aktywne sesje i zaufane przeglądarki. Przy następnym logowaniu użytkownik ponownie skonfiguruje aplikację uwierzytelniającą.</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" autofocus class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500" @click="finishMfaResetConfirmation(false)">Anuluj</button>
+            <button type="button" class="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2" @click="finishMfaResetConfirmation(true)">Resetuj MFA</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
     <DiscardChangesDialog v-if="prompt" :kind="prompt.kind" @stay="decide(false)" @discard="decide(true)" />
   </div></main>
 </template>
