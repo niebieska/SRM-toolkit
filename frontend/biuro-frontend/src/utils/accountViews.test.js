@@ -101,6 +101,26 @@ test('password reset sends the displayed version, clears secrets and preserves s
   assert.equal(v.form.version, 3); assert.equal(v.resetPassword, '')
 })
 
+test('canceling password reset clears both fields and removes the unsaved-change block', async () => {
+  globalThis.fetch = async url => baseFetch(url)
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.togglePasswordReset()
+  v.resetPassword = v.resetConfirmation = 'Temporary-password-123'
+  assert.equal(Boolean(v.dirty), true)
+  assert.equal(v.mfaResetDisabledReason, 'Zapisz lub odrzuć zmiany konta przed resetem MFA.')
+
+  v.togglePasswordReset()
+
+  assert.equal(v.resetOpen, false)
+  assert.equal(v.resetPassword, '')
+  assert.equal(v.resetConfirmation, '')
+  assert.equal(Boolean(v.dirty), false)
+  assert.equal(v.mfaResetDisabledReason, '')
+  assert.equal(v.canLeave(), true)
+})
+
 test('mandatory password change checks confirmation and replaces session without replay', async () => {
   const auth = useAuthStore(), nav = [], replacement = { token: 'replacement', user: { ...user, passwordChangeRequired: false } }
   auth.user.passwordChangeRequired = true

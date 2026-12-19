@@ -36,6 +36,15 @@ function apply(account) {
   original.value = JSON.stringify(form)
   password.value = ''; confirmation.value = ''; resetPassword.value = ''; resetConfirmation.value = ''; resetOpen.value = false
 }
+function togglePasswordReset() {
+  if (busy.value || loading.value) return
+  if (resetOpen.value) {
+    resetPassword.value = ''
+    resetConfirmation.value = ''
+    error.value = ''
+  }
+  resetOpen.value = !resetOpen.value
+}
 async function history() {
   const sequence = ++historySequence
   audit.value = []; auditError.value = ''
@@ -227,7 +236,7 @@ onBeforeUnmount(() => {
         <section v-if="!isNew" class="space-y-3 rounded-xl border bg-white p-5">
           <h3 class="text-lg font-semibold">Reset hasła</h3>
           <p class="text-sm text-slate-600">Reset zakończy wszystkie sesje użytkownika i wymusi zmianę hasła. Reset własnego konta wymaga ponownego logowania.</p>
-          <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="resetOpen = !resetOpen">{{ resetOpen ? 'Anuluj' : 'Resetuj hasło' }}</button>
+          <button type="button" :disabled="busy || loading" :aria-expanded="resetOpen" class="rounded border border-amber-300 px-4 py-2 text-amber-900 disabled:opacity-50" @click="togglePasswordReset">{{ resetOpen ? 'Anuluj' : 'Resetuj hasło' }}</button>
           <form v-if="resetOpen" class="space-y-3" novalidate @submit.prevent="reset">
             <PasswordInput v-model="resetPassword" label="Nowe hasło tymczasowe" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
             <PasswordInput v-model="resetConfirmation" label="Powtórz hasło" autocomplete="new-password" required :disabled="busy" class="w-full rounded border px-3 py-2" />
