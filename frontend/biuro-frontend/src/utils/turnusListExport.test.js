@@ -171,6 +171,8 @@ test('PDF keeps all selected columns, repeated section/column headings and non-s
   assert.equal(pdf.pageOrientation, 'landscape')
   assert.equal(pdf.defaultStyle.font, 'Roboto')
   assert.equal(pdf.content[1].text, 'T1 · 17.01.2027 – 24.01.2027 · Liczba osób: 2 · Uczestnicy: 1 (Kobiety: 1; Mężczyźni: 0)')
+  assert.equal(pdf.content[2].table.body[0][0].text, 'Uczestnicy')
+  assert.equal(pdf.content[3].table.body[0][0].text, 'Kadra')
   assert.ok(pdf.content.every(item => !JSON.stringify(item).includes('Wygenerowano')))
   const addressIndex = snapshot.sections[0].columns.findIndex(column => column.key === 'address')
   assert.ok(pdf.content[2].table.widths[addressIndex] >= 160)
