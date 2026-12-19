@@ -19,8 +19,11 @@ async function submit() {
   if (validationError.value) return
   busy.value = true
   error.value = ''; validationError.value = ''
+  const token = auth.token, sessionVersion = auth.sessionVersion
   try {
-    auth.user = await acceptPrivacyPolicy(auth.token)
+    const user = await acceptPrivacyPolicy(token)
+    if (token !== auth.token || sessionVersion !== auth.sessionVersion) return
+    auth.user = user
     await router.replace(auth.home)
   } catch (requestError) {
     error.value = requestError.message

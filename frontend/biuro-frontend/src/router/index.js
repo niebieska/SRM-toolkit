@@ -39,15 +39,18 @@ const router = createRouter({
 router.beforeEach(async to => {
   const auth = useAuthStore()
   if (to.path === '/sesja') return true
+  const sessionBeforeInitialization = auth.sessionVersion
   try {
     const alreadyInitialized = auth.initialized
     await auth.initialize()
     if (alreadyInitialized && auth.token && auth.user && !auth.expired) {
-      const token = auth.token
+      const token = auth.token, sessionVersion = auth.sessionVersion
       const user = await fetchProfile(token)
-      if (token === auth.token) { auth.user = user; auth.sessionMessage = '' }
+      if (token !== auth.token || sessionVersion !== auth.sessionVersion) return false
+      auth.user = user; auth.sessionMessage = ''
     }
   } catch (error) {
+    if (sessionBeforeInitialization !== auth.sessionVersion) return false
     if (error.status !== 401) { auth.sessionMessage = error.message; return '/sesja' }
   }
   if (to.meta.requiresAuth && !auth.isAuthenticated) return '/login'

@@ -51,6 +51,21 @@ test('startup validates profile and rejects expired tokens without a request', a
   assert.equal(auth.token, live)
 })
 
+test('startup ignores a profile response from a superseded session with the same token', async () => {
+  const live = token()
+  localStorage.setItem('biuro_token', live)
+  const auth = useAuthStore()
+  let finish
+  globalThis.fetch = async () => new Promise(resolve => { finish = resolve })
+  const pending = auth.initialize()
+  const currentUser = user(['VIEWER'], 'current-user')
+  auth.login({ token: live, user: currentUser })
+  finish(json(user(['OPERATOR'], 'stale-user')))
+  await pending
+  assert.equal(auth.user.username, 'current-user')
+  assert.deepEqual(auth.user.roles, ['VIEWER'])
+})
+
 test('startup outage does not destroy the stored session and can be retried', async () => {
   const live = token()
   localStorage.setItem('biuro_token', live)

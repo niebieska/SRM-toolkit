@@ -87,3 +87,33 @@ test('revoked server session redirects to login and additive roles retain their 
   assert.equal(await router.guard(route('/dashboard')), '/login')
   assert.equal(useAuthStore().token, null)
 })
+
+test('stale profile refresh cannot overwrite a replacement session using the same token', async () => {
+  const auth = useAuthStore()
+  loggedIn(profile(['OPERATOR']))
+  let finish
+  globalThis.fetch = async () => new Promise(resolve => { finish = resolve })
+  const pending = router.guard(route('/dashboard'))
+  await new Promise(resolve => setImmediate(resolve))
+  const current = { ...profile(['VIEWER']), username: 'current-user' }
+  auth.login({ token, user: current })
+  finish(new Response(JSON.stringify(profile(['OPERATOR']))))
+  assert.equal(await pending, false)
+  assert.equal(auth.user.username, 'current-user')
+  assert.deepEqual(auth.user.roles, ['VIEWER'])
+})
+
+test('stale profile failure cannot redirect a replacement session to the session error screen', async () => {
+  const auth = useAuthStore()
+  loggedIn(profile(['OPERATOR']))
+  let fail
+  globalThis.fetch = async () => new Promise((resolve, reject) => { fail = reject })
+  const pending = router.guard(route('/dashboard'))
+  await new Promise(resolve => setImmediate(resolve))
+  const current = { ...profile(['VIEWER']), username: 'current-user' }
+  auth.login({ token, user: current })
+  fail(new Error('stale profile failure'))
+  assert.equal(await pending, false)
+  assert.equal(auth.user.username, 'current-user')
+  assert.equal(auth.sessionMessage, '')
+})
