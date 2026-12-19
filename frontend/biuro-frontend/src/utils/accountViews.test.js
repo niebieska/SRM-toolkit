@@ -242,6 +242,74 @@ test('MFA reset runs only after its confirmation dialog is accepted', async () =
   assert.equal(v.mfaResetDialog.open, false)
 })
 
+test('MFA reset is not blocked by a pending account audit request', async () => {
+  let resetCalls = 0
+  const finishAudits = []
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/audit')) return new Promise(resolve => finishAudits.push(resolve))
+    if (url.endsWith('/mfa/reset')) {
+      resetCalls++
+      return json({ ...account, mfaEnabled: true, version: 3 })
+    }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  const selecting = v.select({ ...account, mfaEnabled: true })
+  await settle()
+  assert.equal(v.auditLoading, true)
+  assert.equal(v.mfaResetDisabledReason, '')
+  v.mfaResetDialog = {
+    open: false,
+    showModal() { this.open = true; v.finishMfaResetConfirmation(true) },
+    close() { this.open = false },
+  }
+
+  await v.resetMfa()
+
+  assert.equal(resetCalls, 1)
+  assert.equal(v.busy, false)
+  assert.match(v.success, /MFA zresetowane/)
+  for (const finish of finishAudits) finish(json([]))
+  await selecting
+  await settle()
+})
+
+test('failed MFA reset closes the dialog, releases busy state and can be retried', async () => {
+  let resetCalls = 0
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/mfa/reset')) {
+      resetCalls++
+      return resetCalls === 1
+        ? json({ message: 'Usługa jest chwilowo niedostępna.' }, 503)
+        : json({ ...account, mfaEnabled: true, version: 3 })
+    }
+    return baseFetch(url)
+  }
+  mounted = await setupView('AccountsView', router()); await settle()
+  const v = mounted.view
+  await v.select({ ...account, mfaEnabled: true })
+  v.mfaResetDialog = {
+    open: false,
+    showModal() { this.open = true; v.finishMfaResetConfirmation(true) },
+    close() { this.open = false },
+  }
+
+  await v.resetMfa()
+
+  assert.equal(resetCalls, 1)
+  assert.equal(v.mfaResetDialog.open, false)
+  assert.equal(v.busy, false)
+  assert.equal(v.error, 'Usługa jest chwilowo niedostępna.')
+
+  await v.resetMfa()
+
+  assert.equal(resetCalls, 2)
+  assert.equal(v.mfaResetDialog.open, false)
+  assert.equal(v.busy, false)
+  assert.match(v.success, /MFA zresetowane/)
+})
+
 test('canceling the MFA reset dialog does not send a reset request', async () => {
   let resetCalls = 0
   globalThis.fetch = async (url, options) => {
