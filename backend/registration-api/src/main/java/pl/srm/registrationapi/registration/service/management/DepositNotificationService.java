@@ -11,10 +11,6 @@ import pl.srm.registrationapi.email.client.EmailServiceClient;
 import pl.srm.registrationapi.registration.model.Registration;
 import pl.srm.registrationapi.registration.repository.RegistrationRepository;
 
-import java.math.BigDecimal;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
-import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,8 +20,6 @@ import java.util.Map;
 public class DepositNotificationService {
     private static final Logger LOGGER = LoggerFactory.getLogger(DepositNotificationService.class);
     private static final String TEMPLATE = "deposit-received";
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
-
     private final RegistrationRepository registrations;
     private final EmailServiceClient emailServiceClient;
     private final ObjectMapper objectMapper;
@@ -52,9 +46,7 @@ public class DepositNotificationService {
             String registeredName = fullName(person, "Uczestnik");
             Map<String, String> variables = Map.of(
                     "registrationCode", registration.getRegistrationCode(),
-                    "registeredName", registeredName,
-                    "depositDate", DATE_FORMAT.format(event.paymentDate()),
-                    "depositAmount", formatAmount(event.amount()));
+                    "registeredName", registeredName);
 
             for (String recipient : recipients(registration, root)) {
                 emailServiceClient.sendEmail(recipient, TEMPLATE, variables);
@@ -89,10 +81,5 @@ public class DepositNotificationService {
         String name = (person.path("firstName").asText("").trim() + " "
                 + person.path("lastName").asText("").trim()).trim();
         return name.isBlank() ? fallback : name;
-    }
-
-    private String formatAmount(BigDecimal amount) {
-        DecimalFormat format = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.forLanguageTag("pl-PL")));
-        return format.format(amount) + " zł";
     }
 }
