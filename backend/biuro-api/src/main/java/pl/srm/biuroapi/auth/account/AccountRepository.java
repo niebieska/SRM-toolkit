@@ -109,7 +109,14 @@ public class AccountRepository {
     }
 
     public void revokeAllMfaChallenges(String accountId) {
+        // A pending seed may already have been revealed by /mfa/setup. Do not reuse
+        // it after invalidating the challenge that authorized its enrollment.
+        jdbc.update("UPDATE biuro_account SET mfa_pending_secret_enc = NULL WHERE id = ?", accountId);
         jdbc.update("DELETE FROM biuro_mfa_challenge WHERE account_id = ?", accountId);
+    }
+
+    public void removeExpiredMfaChallenges(Instant now) {
+        jdbc.update("DELETE FROM biuro_mfa_challenge WHERE expires_at <= ?", Timestamp.from(now));
     }
 
     public int trustedDeviceCount(String accountId) {

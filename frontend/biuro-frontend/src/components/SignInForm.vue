@@ -81,6 +81,7 @@ async function verify() {
 function cancelMfa() {
   if (verificationPending.value) return
   attempt++
+  emit('verification-pending', false)
   loading.value = false
   error.value = ''
   challengeToken.value = ''; enrollmentRequired.value = false; setupSecret.value = ''; setupUri.value = ''; setupQr.value = ''

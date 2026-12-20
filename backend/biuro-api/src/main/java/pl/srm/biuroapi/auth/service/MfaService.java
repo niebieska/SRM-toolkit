@@ -3,6 +3,7 @@ package pl.srm.biuroapi.auth.service;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import pl.srm.biuroapi.auth.account.AccountAudit;
@@ -32,6 +33,13 @@ public class MfaService {
                       AccountAudit audit, Clock clock) {
         this.jdbc = jdbc; this.accounts = accounts; this.sessions = sessions; this.crypto = crypto;
         this.audit = audit; this.clock = clock;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void removeExpiredChallenges() {
+        // Commit the range delete before a login locks an account or inserts a
+        // challenge, matching the separate expired-session cleanup transaction.
+        accounts.removeExpiredMfaChallenges(clock.instant());
     }
 
     @Transactional
@@ -154,7 +162,6 @@ public class MfaService {
     }
 
     private String createChallenge(String accountId) {
-        jdbc.update("DELETE FROM biuro_mfa_challenge WHERE expires_at <= ?", Timestamp.from(clock.instant()));
         byte[] random = new byte[32]; new java.security.SecureRandom().nextBytes(random);
         String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         var now = clock.instant();
