@@ -8,7 +8,11 @@ export async function refreshProfileAfterForbidden(auth, token, router, fetchPro
   if (token !== auth.token || sessionVersion !== auth.sessionVersion) return false
 
   auth.user = user
-  if (user.passwordChangeRequired || !canVisit(user, router.currentRoute.value)) {
+  const route = router.currentRoute.value
+  if ((user.passwordChangeRequired && route.path !== '/haslo')
+      || (user.privacyAcknowledgementRequired && route.path !== '/ochrona-danych')
+      || (!user.privacyAcknowledgementRequired && route.path === '/ochrona-danych')
+      || !canVisit(user, route)) {
     await router.replace(auth.home)
   }
   return true

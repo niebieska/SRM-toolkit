@@ -39,3 +39,36 @@ test('forbidden profile refresh applies the current profile and retains route ac
   assert.equal(auth.user, user)
   assert.deepEqual(navigation, ['/listy'])
 })
+
+test('forbidden profile refresh routes a viewer to required privacy acknowledgement', async () => {
+  const user = {
+    username: 'viewer', roles: ['VIEWER'], passwordChangeRequired: false,
+    privacyAcknowledgementRequired: true,
+  }
+  const auth = { token: 'current-token', sessionVersion: 4, user: null, home: '/ochrona-danych' }
+  const navigation = []
+  const router = {
+    currentRoute: { value: { path: '/listy', meta: { roles: ['VIEWER'] } } },
+    replace: async path => navigation.push(path),
+  }
+
+  await refreshProfileAfterForbidden(auth, 'current-token', router, async () => user)
+
+  assert.equal(auth.user, user)
+  assert.deepEqual(navigation, ['/ochrona-danych'])
+})
+
+test('forbidden profile refresh leaves the privacy view after acknowledgement was completed elsewhere', async () => {
+  const user = { username: 'viewer', roles: ['VIEWER'], passwordChangeRequired: false, privacyAcknowledgementRequired: false }
+  const auth = { token: 'current-token', sessionVersion: 4, user: null, home: '/listy' }
+  const navigation = []
+  const router = {
+    currentRoute: { value: { path: '/ochrona-danych', meta: {} } },
+    replace: async path => navigation.push(path),
+  }
+
+  await refreshProfileAfterForbidden(auth, 'current-token', router, async () => user)
+
+  assert.equal(auth.user, user)
+  assert.deepEqual(navigation, ['/listy'])
+})
