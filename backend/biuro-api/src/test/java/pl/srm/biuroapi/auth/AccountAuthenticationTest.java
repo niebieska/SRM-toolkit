@@ -91,6 +91,7 @@ class AccountAuthenticationTest {
         assertFalse(response.body().contains("passwordHash"));
         assertFalse(response.body().contains(PASSWORD));
         assertEquals("anna.kowalska", JsonPath.read(response.body(), "$.user.username"));
+        assertEquals(false, JsonPath.read(response.body(), "$.user.privacyAcknowledgementRequired"));
         return JsonPath.read(response.body(), "$.token");
     }
     void permitNormalAccess() {
@@ -110,6 +111,53 @@ class AccountAuthenticationTest {
         var claims = jwt.parseClaims(token);
         assertEquals(7200, (claims.getExpiration().getTime() - claims.getIssuedAt().getTime()) / 1000);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_session", Integer.class));
+    }
+
+    @Test void viewerChangesPasswordBeforeAcceptingPrivacyPolicyAndAcceptanceIsAudited() throws Exception {
+        jdbc.update("DELETE FROM biuro_account_role WHERE account_id = ?", id);
+        jdbc.update("INSERT INTO biuro_account_role (account_id, role) VALUES (?, 'VIEWER')", id);
+
+        var login = loginResponse("anna.kowalska", PASSWORD);
+        assertEquals(200, login.statusCode());
+        assertEquals(true, JsonPath.read(login.body(), "$.user.passwordChangeRequired"));
+        assertEquals(true, JsonPath.read(login.body(), "$.user.privacyAcknowledgementRequired"));
+        String initialToken = JsonPath.read(login.body(), "$.token");
+        assertEquals(403, request("POST", "/api/auth/privacy-policy/accept", initialToken, null).statusCode());
+        assertEquals(403, request("GET", "/api/viewer/turnuses", initialToken, null).statusCode());
+
+        var passwordChange = request("POST", "/api/auth/password", initialToken,
+                "{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"new-viewer-password-123\"}");
+        assertEquals(200, passwordChange.statusCode(), passwordChange.body());
+        assertEquals(false, JsonPath.read(passwordChange.body(), "$.user.passwordChangeRequired"));
+        assertEquals(true, JsonPath.read(passwordChange.body(), "$.user.privacyAcknowledgementRequired"));
+        String changedPasswordToken = JsonPath.read(passwordChange.body(), "$.token");
+        assertEquals(403, request("GET", "/api/viewer/turnuses", changedPasswordToken, null).statusCode());
+
+        var accepted = request("POST", "/api/auth/privacy-policy/accept", changedPasswordToken, null);
+        assertEquals(200, accepted.statusCode(), accepted.body());
+        assertEquals(false, JsonPath.read(accepted.body(), "$.privacyAcknowledgementRequired"));
+        assertEquals(200, request("GET", "/api/viewer/turnuses", changedPasswordToken, null).statusCode());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'PRIVACY_POLICY_ACCEPTED'", Integer.class, id));
+        assertEquals("anna.kowalska", jdbc.queryForObject("SELECT actor_username FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'PRIVACY_POLICY_ACCEPTED'", String.class, id));
+        String details = jdbc.queryForObject("SELECT details FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'PRIVACY_POLICY_ACCEPTED'", String.class, id);
+        assertEquals("Anna Kowalska", JsonPath.read(details, "$.actorDisplayName"));
+        assertEquals("1", JsonPath.read(details, "$.policyVersion"));
+
+        assertEquals(204, request("POST", "/api/auth/logout", changedPasswordToken, null).statusCode());
+        var subsequentLogin = loginResponse("anna.kowalska", "new-viewer-password-123");
+        assertEquals(200, subsequentLogin.statusCode());
+        assertEquals(false, JsonPath.read(subsequentLogin.body(), "$.user.privacyAcknowledgementRequired"));
+        String subsequentToken = JsonPath.read(subsequentLogin.body(), "$.token");
+        assertEquals(200, request("GET", "/api/viewer/turnuses", subsequentToken, null).statusCode());
+    }
+
+    @Test void nonViewerCannotAcceptPrivacyPolicy() throws Exception {
+        permitNormalAccess();
+        String token = login();
+
+        assertEquals(403, request("POST", "/api/auth/privacy-policy/accept", token, null).statusCode());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'PRIVACY_POLICY_ACCEPTED'", Integer.class, id));
+        assertEquals(false, JsonPath.read(request("GET", "/api/auth/me", token, null).body(), "$.privacyAcknowledgementRequired"));
     }
 
     @Test void mfaControllerSetsSecureTrustCookieAndClearsItAfterRecovery() throws Exception {

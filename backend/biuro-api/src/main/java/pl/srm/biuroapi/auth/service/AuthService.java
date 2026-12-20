@@ -10,6 +10,7 @@ import pl.srm.biuroapi.auth.account.AccountAudit;
 import pl.srm.biuroapi.auth.account.AccountPolicy;
 import pl.srm.biuroapi.auth.account.AccountPrincipal;
 import pl.srm.biuroapi.auth.account.AccountRepository;
+import pl.srm.biuroapi.auth.account.AccountRole;
 import pl.srm.biuroapi.auth.api.LoginResponse;
 
 import java.nio.charset.StandardCharsets;
@@ -90,6 +91,19 @@ public class AuthService {
         if (trustedDevices > 0) audit.record(AccountAudit.Event.MFA_TRUST_REVOKED, principal, principal.id(),
                 Map.of("count", trustedDevices, "reason", "PASSWORD_CHANGED"));
         return sessions.issueAfterPasswordChange(new AccountCredentials(principal.id(), newHash, true));
+    }
+
+    @Transactional
+    public LoginResponse.User acceptPrivacyPolicy(AccountPrincipal principal) {
+        accounts.lockById(principal.id()).orElseThrow(AuthService::invalidLogin);
+        if (!accounts.hasRole(principal.id(), AccountRole.VIEWER))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Potwierdzenie jest wymagane wyłącznie dla kont obserwatorów.");
+        if (!accounts.privacyPolicyAccepted(principal.id()))
+            audit.record(AccountAudit.Event.PRIVACY_POLICY_ACCEPTED, principal, principal.id(),
+                    Map.of("policyVersion", "1", "actorDisplayName", principal.displayName()));
+        AccountPrincipal current = accounts.findSession(principal.id(), principal.sessionId(), clock.instant())
+                .orElseThrow(AuthService::invalidLogin);
+        return LoginResponse.User.from(current);
     }
 
     @Transactional

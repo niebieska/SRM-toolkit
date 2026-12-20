@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/mfa/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/privacy-policy/accept").hasAuthority("PRIVACY_ACKNOWLEDGEMENT_REQUIRED")
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/password", "/api/auth/logout").authenticated()
                         .requestMatchers("/api/admin/**").hasRole("SYS_ADMIN")

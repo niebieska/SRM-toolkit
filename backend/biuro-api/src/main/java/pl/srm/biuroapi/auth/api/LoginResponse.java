@@ -13,9 +13,11 @@ public record LoginResponse(String token, User user, String challengeToken, bool
     public LoginResponse withRecoveryCode(String code) {
         return new LoginResponse(token, user, null, false, code);
     }
-    public record User(String username, String displayName, boolean passwordChangeRequired, Set<AccountRole> roles) {
+    public record User(String username, String displayName, boolean passwordChangeRequired,
+                       Set<AccountRole> roles, boolean privacyAcknowledgementRequired) {
         public static User from(AccountPrincipal principal) {
-            return new User(principal.username(), principal.displayName(), principal.passwordChangeRequired(), principal.roles());
+            return new User(principal.username(), principal.displayName(), principal.passwordChangeRequired(),
+                    principal.roles(), principal.privacyAcknowledgementRequired());
         }
     }
 }
