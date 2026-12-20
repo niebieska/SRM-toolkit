@@ -12,6 +12,7 @@ export const recoverMfaRequest = (challengeToken, recoveryCode) => request('/api
   method: 'POST', payload: { challengeToken, recoveryCode }, session: false,
 })
 export const fetchProfile = token => request('/api/auth/me', { token })
+export const acceptPrivacyPolicy = token => request('/api/auth/privacy-policy/accept', { token, method: 'POST' })
 export const changePassword = (token, currentPassword, newPassword) => request('/api/auth/password', {
   token, method: 'POST', payload: { currentPassword, newPassword },
 })

@@ -85,8 +85,9 @@ async function refreshOwnProfile(account, mfaChanged = false) {
   }
   // Reset/disable of the current account revoked this very session.
   if (!account.active || account.passwordChangeRequired) { auth.expire(auth.token); return }
-  const token = auth.token, user = await fetchProfile(token)
-  if (token === auth.token) auth.user = user
+  const token = auth.token, sessionVersion = auth.sessionVersion, user = await fetchProfile(token)
+  if (token !== auth.token || sessionVersion !== auth.sessionVersion) return
+  auth.user = user
   if (!auth.isAdmin) await router.replace(auth.home)
 }
 async function save() {

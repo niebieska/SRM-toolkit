@@ -25,6 +25,8 @@ test('roles are additive; SYS_ADMIN has no operational access; mandatory change 
   assert.equal(homeFor(user(['SYS_ADMIN', 'OPERATOR', 'VIEWER'])), '/dashboard')
   assert.equal(homeFor(user(['VIEWER'])), '/listy')
   assert.equal(homeFor({ ...user(), passwordChangeRequired: true }), '/haslo')
+  assert.equal(homeFor({ ...user(['VIEWER']), passwordChangeRequired: true, privacyAcknowledgementRequired: true }), '/haslo')
+  assert.equal(homeFor({ ...user(['VIEWER']), privacyAcknowledgementRequired: true }), '/ochrona-danych')
   assert.equal(hasRole({ ...user(), passwordChangeRequired: true }, 'OPERATOR'), false)
   assert.equal(tokenExpiry('malformed'), 0)
   assert.ok(passwordError('😀'.repeat(19)))
@@ -47,6 +49,21 @@ test('startup validates profile and rejects expired tokens without a request', a
   assert.equal(calls, 1)
   assert.equal(auth.isOperator, true)
   assert.equal(auth.token, live)
+})
+
+test('startup ignores a profile response from a superseded session with the same token', async () => {
+  const live = token()
+  localStorage.setItem('biuro_token', live)
+  const auth = useAuthStore()
+  let finish
+  globalThis.fetch = async () => new Promise(resolve => { finish = resolve })
+  const pending = auth.initialize()
+  const currentUser = user(['VIEWER'], 'current-user')
+  auth.login({ token: live, user: currentUser })
+  finish(json(user(['OPERATOR'], 'stale-user')))
+  await pending
+  assert.equal(auth.user.username, 'current-user')
+  assert.deepEqual(auth.user.roles, ['VIEWER'])
 })
 
 test('startup outage does not destroy the stored session and can be retried', async () => {

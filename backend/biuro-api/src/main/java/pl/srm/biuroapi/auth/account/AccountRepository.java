@@ -43,12 +43,30 @@ public class AccountRepository {
 
     public Optional<AccountPrincipal> findSession(String accountId, String sessionId, Instant now) {
         return jdbc.query("""
-                SELECT a.id, a.username, a.display_name, a.password_change_required
+                SELECT a.id, a.username, a.display_name, a.password_change_required,
+                    (EXISTS (
+                        SELECT 1 FROM biuro_account_role ar
+                        WHERE ar.account_id = a.id AND ar.role = 'VIEWER'
+                    ) AND NOT EXISTS (
+                        SELECT 1 FROM biuro_account_audit consent
+                        WHERE consent.target_account_id = a.id AND consent.event_type = 'PRIVACY_POLICY_ACCEPTED'
+                    )) AS privacy_acknowledgement_required
                 FROM biuro_account a JOIN biuro_session s ON s.account_id = a.id
                 WHERE a.id = ? AND s.id = ? AND a.active = TRUE AND s.expires_at > ?
                 """, (rs, row) -> new AccountPrincipal(rs.getString("id"), rs.getString("username"),
                 rs.getString("display_name"), rs.getBoolean("password_change_required"),
-                roles(accountId), sessionId), accountId, sessionId, Timestamp.from(now)).stream().findFirst();
+                roles(accountId), sessionId, rs.getBoolean("privacy_acknowledgement_required")),
+                accountId, sessionId, Timestamp.from(now)).stream().findFirst();
+    }
+
+    public boolean hasRole(String accountId, AccountRole role) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM biuro_account_role WHERE account_id = ? AND role = ?)",
+                Boolean.class, accountId, role.name()));
+    }
+
+    public boolean privacyPolicyAccepted(String accountId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM biuro_account_audit WHERE target_account_id = ? AND event_type = 'PRIVACY_POLICY_ACCEPTED')",
+                Boolean.class, accountId));
     }
 
     private Set<AccountRole> roles(String accountId) {
