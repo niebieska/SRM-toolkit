@@ -59,6 +59,8 @@ class AccountAdministrationTest extends AccountManagementHttpSupport {
                 Map.of("currentPassword", "temporary-password-456", "newPassword", "personal-password-789"));
         assertEquals(200, changed.statusCode(), changed.body());
         String next = JsonPath.read(changed.body(), "$.token");
+        assertEquals(403, request("GET", "/api/viewer/turnuses", next, null).statusCode());
+        assertEquals(200, request("POST", "/api/auth/privacy-policy/accept", next, null).statusCode());
         assertEquals(200, request("GET", "/api/viewer/turnuses", next, null).statusCode());
         assertEquals(1, events("ACCOUNT_CREATED", id));
         assertEquals(1, events("PASSWORD_CHANGED", id));
