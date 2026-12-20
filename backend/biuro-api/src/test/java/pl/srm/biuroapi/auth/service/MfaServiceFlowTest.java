@@ -199,10 +199,15 @@ class MfaServiceFlowTest {
         var reenabled = accountManagement.update(administrator, accountId, disabled.version(), disabled.displayName(),
                 true, true, Set.of(AccountRole.OPERATOR), Set.of());
         String challengeBeforePasswordReset = auth.login(username, PASSWORD, null).response().challengeToken();
+        auth.setupMfa(challengeBeforePasswordReset);
+        assertNotNull(jdbc.queryForObject("SELECT mfa_pending_secret_enc FROM biuro_account WHERE id = ?",
+                String.class, accountId));
         createActiveMfaArtifacts();
         var passwordReset = accountManagement.resetPassword(administrator, accountId, reenabled.version(),
                 "Temporary-reset-password-123");
         assertTrue(passwordReset.mfaEnabled());
+        assertNull(jdbc.queryForObject("SELECT mfa_pending_secret_enc FROM biuro_account WHERE id = ?",
+                String.class, accountId));
         assertMfaArtifactsRevoked();
         var stalePasswordSetup = assertThrows(ResponseStatusException.class,
                 () -> auth.setupMfa(challengeBeforePasswordReset));
@@ -237,6 +242,44 @@ class MfaServiceFlowTest {
         var invalid = assertThrows(ResponseStatusException.class,
                 () -> auth.verifyMfa(oldChallenge, "000000", null, "Test Browser"));
         assertEquals(401, invalid.getStatusCode().value());
+    }
+
+    @Test
+    void expiredChallengesAreRemovedBeforeANewLoginChallengeIsCreated() {
+        MfaCrypto crypto = new MfaCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        String expiredHash = crypto.hash("expired-challenge-token");
+        jdbc.update("INSERT INTO biuro_mfa_challenge (challenge_hash, account_id, expires_at, failed_attempts, created_at) " +
+                        "VALUES (?, ?, ?, 0, ?)", expiredHash, accountId,
+                Timestamp.from(Instant.now().minusSeconds(1)), Timestamp.from(Instant.now().minusSeconds(10)));
+
+        LoginResponse login = auth.login(username, PASSWORD, null).response();
+
+        assertNotNull(login.challengeToken());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_mfa_challenge WHERE challenge_hash = ?",
+                Integer.class, expiredHash));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_mfa_challenge WHERE account_id = ?",
+                Integer.class, accountId));
+    }
+
+    @Test
+    void revokingChallengesClearsPendingSeedButPreservesEnrolledSecret() {
+        String enrolledSecret = "already-enrolled-secret";
+        jdbc.update("UPDATE biuro_account SET mfa_secret_enc = ?, mfa_pending_secret_enc = ? WHERE id = ?",
+                enrolledSecret, "unconfirmed-secret", accountId);
+        String challengeHash = new MfaCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+                .hash("challenge-to-revoke");
+        jdbc.update("INSERT INTO biuro_mfa_challenge (challenge_hash, account_id, expires_at, failed_attempts, created_at) " +
+                        "VALUES (?, ?, ?, 0, ?)", challengeHash, accountId,
+                Timestamp.from(Instant.now().plusSeconds(300)), Timestamp.from(Instant.now()));
+
+        accounts.revokeAllMfaChallenges(accountId);
+
+        assertNull(jdbc.queryForObject("SELECT mfa_pending_secret_enc FROM biuro_account WHERE id = ?",
+                String.class, accountId));
+        assertEquals(enrolledSecret, jdbc.queryForObject("SELECT mfa_secret_enc FROM biuro_account WHERE id = ?",
+                String.class, accountId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biuro_mfa_challenge WHERE challenge_hash = ?",
+                Integer.class, challengeHash));
     }
 
     @Test

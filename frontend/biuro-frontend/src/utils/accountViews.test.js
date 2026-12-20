@@ -220,6 +220,35 @@ test('MFA cancel does not race a verification request already in flight', async 
   assert.equal(v.verificationPending, false)
 })
 
+test('cancel after recovery clears the parent pending state while enrollment setup is loading', async () => {
+  let finishSetup
+  globalThis.fetch = async url => {
+    if (url.endsWith('/api/auth/mfa/recover'))
+      return json({ challengeToken: 'new-challenge', enrollmentRequired: true })
+    if (url.endsWith('/api/auth/mfa/setup'))
+      return new Promise(resolve => { finishSetup = resolve })
+    throw new Error(`Unexpected request: ${url}`)
+  }
+  const pendingEvents = []
+  mounted = await setupView('SignInForm', router(), {
+    onVerificationPending: value => pendingEvents.push(value),
+  })
+  const v = mounted.view
+  v.challengeToken = 'old-challenge'; v.useRecovery = true; v.recoveryCode = 'one-time-code'
+  const request = v.verify(); await settle()
+
+  assert.deepEqual(pendingEvents, [true])
+  assert.equal(v.verificationPending, false)
+  assert.equal(v.loading, true)
+  v.cancelMfa()
+  assert.deepEqual(pendingEvents, [true, false])
+
+  finishSetup(json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/test' }))
+  await request; await settle()
+  assert.equal(v.challengeToken, '')
+  assert.equal(v.loading, false)
+})
+
 test('resetting MFA is blocked while account edits are unsaved', async () => {
   let resetCalls = 0
   globalThis.fetch = async (url, options) => {
