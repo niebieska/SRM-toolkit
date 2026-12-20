@@ -32,6 +32,13 @@ async function syncDialog() {
   if (!blocked.value && dialog.value?.open) dialog.value.close()
 }
 watch(blocked, syncDialog, { flush: 'post' })
+watch([blocked, () => auth.sessionVersion], ([isBlocked, version], [, previousVersion]) => {
+  if (!isBlocked || version !== previousVersion) {
+    recoveryCode.value = ''
+    pendingLogin.value = null
+    reauthenticationPending.value = false
+  }
+}, { flush: 'sync' })
 onMounted(() => { timer = setInterval(checkExpiry, 1000); checkExpiry(); syncDialog() })
 onBeforeUnmount(() => clearInterval(timer))
 async function abandon() {

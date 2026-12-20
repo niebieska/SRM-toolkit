@@ -33,3 +33,32 @@ test('expiry blocks editing, same-user login preserves screen, changed permissio
     assert.deepEqual(paths, ['/listy'])
   } finally { mounted.unmount(); globalThis.localStorage = oldStorage }
 })
+
+test('leaving the expired-session dialog clears a pending recovery-code handoff', async () => {
+  const oldStorage = globalThis.localStorage
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
+  setActivePinia(createPinia())
+  const auth = useAuthStore()
+  const user = { username: 'operator', roles: ['OPERATOR'], passwordChangeRequired: false }
+  const token = `header.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.signature`
+  auth.login({ token, user })
+  const currentRoute = ref({ path: '/turnusy/T1', meta: { roles: ['OPERATOR'] } })
+  const mounted = await setupView('App', { currentRoute, replace: async () => {} })
+  try {
+    const v = mounted.view
+    v.dialog = { open: false, showModal() { this.open = true }, close() { this.open = false } }
+    auth.expire(token); await settle()
+    const pendingResponse = { token: 'pending-recovery-token', user }
+    v.signedIn({ response: pendingResponse, recoveryCode: 'one-time-recovery-code' })
+    assert.deepEqual(v.pendingLogin, pendingResponse)
+    assert.equal(v.recoveryCode, 'one-time-recovery-code')
+
+    currentRoute.value = { path: '/login', meta: {} }
+    await settle()
+
+    assert.equal(v.blocked, false)
+    assert.equal(v.pendingLogin, null)
+    assert.equal(v.recoveryCode, '')
+    assert.equal(v.reauthenticationPending, false)
+  } finally { mounted.unmount(); globalThis.localStorage = oldStorage }
+})
