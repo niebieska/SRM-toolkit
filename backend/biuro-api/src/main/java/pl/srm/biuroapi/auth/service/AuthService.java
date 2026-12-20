@@ -58,6 +58,7 @@ public class AuthService {
             throw invalidLogin();
         }
         sessions.removeExpired();
+        if (mfa != null) mfa.removeExpiredChallenges();
         return mfa == null ? AuthOutcome.response(sessions.issueVerified(stored.get()))
                 : mfa.afterPassword(stored.get(), trustedDeviceToken);
     }

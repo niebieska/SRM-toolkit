@@ -3,7 +3,7 @@ import { parse, compileScript } from '@vue/compiler-sfc'
 import { createRenderer, nextTick } from 'vue'
 
 // Exercise real setup actions/watchers without adding a DOM/test framework.
-export async function setupView(name, router) {
+export async function setupView(name, router, props = {}) {
   const file = new URL(name === 'App' ? '../App.vue' : ['SignInForm', 'BiuroHeader'].includes(name) ? `../components/${name}.vue` : `../views/${name}.vue`, import.meta.url)
   const { descriptor } = parse(await readFile(file, 'utf8'))
   let source = compileScript(descriptor, { id: name }).content
@@ -22,7 +22,7 @@ export async function setupView(name, router) {
   View.render = () => null
   const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null,
     nextSibling: () => null, createText: () => ({}), setText() {}, createElement: () => ({}), patchProp() {}, setElementText() {} })
-  const app = renderer.createApp(View), view = app.mount({})
+  const app = renderer.createApp(View, props), view = app.mount({})
   return { view, unmount() { app.unmount(); delete globalThis[key] } }
 }
 export async function settle() { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
