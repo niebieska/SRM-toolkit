@@ -73,6 +73,7 @@ abstract class AccountManagementHttpSupport {
         operatorId = account("operator", Set.of(AccountRole.OPERATOR), Set.of());
         viewerId = account("viewer", Set.of(AccountRole.VIEWER), Set.of("ZAGLE26T1"));
         adminToken = login("admin", PASSWORD); operatorToken = login("operator", PASSWORD); viewerToken = login("viewer", PASSWORD);
+        assertEquals(200, request("POST", "/api/auth/privacy-policy/accept", viewerToken, null).statusCode());
         reset(registrations);
         when(registrations.fetchTurnusList(anyString())).thenReturn(List.of(new TurnusListPerson(
                 "SYNTHETIC-P1", "PARTICIPANT", "Anna", "Testowa", "00210112345",
