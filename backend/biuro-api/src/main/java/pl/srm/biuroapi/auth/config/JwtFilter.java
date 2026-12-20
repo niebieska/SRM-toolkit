@@ -40,6 +40,8 @@ public class JwtFilter extends OncePerRequestFilter {
                 auth.authenticate(claims.getSubject(), claims.getId()).ifPresent(principal -> {
                     var authorities = principal.passwordChangeRequired()
                             ? List.of(new SimpleGrantedAuthority("PASSWORD_CHANGE_REQUIRED"))
+                            : principal.privacyAcknowledgementRequired()
+                            ? List.of(new SimpleGrantedAuthority("PRIVACY_ACKNOWLEDGEMENT_REQUIRED"))
                             : principal.roles().stream().map(role -> new SimpleGrantedAuthority("ROLE_" + role.name())).toList();
                     var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

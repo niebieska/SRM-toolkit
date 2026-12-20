@@ -90,6 +90,11 @@ public class AuthController {
         return LoginResponse.User.from(principal);
     }
 
+    @PostMapping("/privacy-policy/accept")
+    public LoginResponse.User acceptPrivacyPolicy(@AuthenticationPrincipal AccountPrincipal principal) {
+        return authService.acceptPrivacyPolicy(principal);
+    }
+
     @PostMapping("/password")
     public LoginResponse changePassword(@AuthenticationPrincipal AccountPrincipal principal,
                                        @Valid @RequestBody ChangePasswordRequest request) {

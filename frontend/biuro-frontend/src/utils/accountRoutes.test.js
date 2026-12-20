@@ -48,6 +48,25 @@ test('mandatory password change overrides every role and deep link', async () =>
   assert.equal(await router.guard(route('/haslo')), true)
 })
 
+test('viewer must change password before acknowledging privacy policy', async () => {
+  let current = { ...profile(['VIEWER']), passwordChangeRequired: true, privacyAcknowledgementRequired: true }
+  loggedIn(current)
+  globalThis.fetch = async () => new Response(JSON.stringify(current))
+
+  assert.equal(await router.guard(route('/listy')), '/haslo')
+  assert.equal(await router.guard(route('/ochrona-danych')), '/haslo')
+  assert.equal(await router.guard(route('/haslo')), true)
+
+  current = { ...current, passwordChangeRequired: false }
+  assert.equal(await router.guard(route('/haslo')), '/ochrona-danych')
+  assert.equal(await router.guard(route('/listy')), '/ochrona-danych')
+  assert.equal(await router.guard(route('/ochrona-danych')), true)
+
+  current = { ...current, privacyAcknowledgementRequired: false }
+  assert.equal(await router.guard(route('/ochrona-danych')), '/listy')
+  assert.equal(await router.guard(route('/listy')), true)
+})
+
 test('role removal is checked at navigation; outage preserves token and renders no protected page', async () => {
   const auth = useAuthStore()
   loggedIn(profile(['SYS_ADMIN', 'OPERATOR']))
@@ -67,4 +86,34 @@ test('revoked server session redirects to login and additive roles retain their 
   globalThis.fetch = async () => new Response('{}', { status: 401 })
   assert.equal(await router.guard(route('/dashboard')), '/login')
   assert.equal(useAuthStore().token, null)
+})
+
+test('stale profile refresh cannot overwrite a replacement session using the same token', async () => {
+  const auth = useAuthStore()
+  loggedIn(profile(['OPERATOR']))
+  let finish
+  globalThis.fetch = async () => new Promise(resolve => { finish = resolve })
+  const pending = router.guard(route('/dashboard'))
+  await new Promise(resolve => setImmediate(resolve))
+  const current = { ...profile(['VIEWER']), username: 'current-user' }
+  auth.login({ token, user: current })
+  finish(new Response(JSON.stringify(profile(['OPERATOR']))))
+  assert.equal(await pending, false)
+  assert.equal(auth.user.username, 'current-user')
+  assert.deepEqual(auth.user.roles, ['VIEWER'])
+})
+
+test('stale profile failure cannot redirect a replacement session to the session error screen', async () => {
+  const auth = useAuthStore()
+  loggedIn(profile(['OPERATOR']))
+  let fail
+  globalThis.fetch = async () => new Promise((resolve, reject) => { fail = reject })
+  const pending = router.guard(route('/dashboard'))
+  await new Promise(resolve => setImmediate(resolve))
+  const current = { ...profile(['VIEWER']), username: 'current-user' }
+  auth.login({ token, user: current })
+  fail(new Error('stale profile failure'))
+  assert.equal(await pending, false)
+  assert.equal(auth.user.username, 'current-user')
+  assert.equal(auth.sessionMessage, '')
 })

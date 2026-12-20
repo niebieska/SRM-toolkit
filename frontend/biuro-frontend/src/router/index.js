@@ -9,6 +9,7 @@ import PasswordView from '../views/PasswordView.vue'
 import AccountsView from '../views/AccountsView.vue'
 import ViewerTurnusesView from '../views/ViewerTurnusesView.vue'
 import SessionCheckView from '../views/SessionCheckView.vue'
+import PrivacyAcknowledgementView from '../views/PrivacyAcknowledgementView.vue'
 import { useAuthStore } from '../stores/auth.js'
 import { fetchProfile } from '../api/authApi.js'
 import { canVisit } from '../utils/accountAccess.js'
@@ -21,6 +22,7 @@ const router = createRouter({
     { path: '/login', component: LoginView },
     { path: '/sesja', component: SessionCheckView },
     { path: '/haslo', component: PasswordView, meta: { requiresAuth: true } },
+    { path: '/ochrona-danych', component: PrivacyAcknowledgementView, meta: { requiresAuth: true } },
     { path: '/konta', component: AccountsView, meta: { requiresAuth: true, roles: ['SYS_ADMIN'] } },
     { path: '/listy', component: ViewerTurnusesView, meta: lists },
     { path: '/brak-dostepu', component: SessionCheckView, meta: { requiresAuth: true } },
@@ -37,20 +39,25 @@ const router = createRouter({
 router.beforeEach(async to => {
   const auth = useAuthStore()
   if (to.path === '/sesja') return true
+  const sessionBeforeInitialization = auth.sessionVersion
   try {
     const alreadyInitialized = auth.initialized
     await auth.initialize()
     if (alreadyInitialized && auth.token && auth.user && !auth.expired) {
-      const token = auth.token
+      const token = auth.token, sessionVersion = auth.sessionVersion
       const user = await fetchProfile(token)
-      if (token === auth.token) { auth.user = user; auth.sessionMessage = '' }
+      if (token !== auth.token || sessionVersion !== auth.sessionVersion) return false
+      auth.user = user; auth.sessionMessage = ''
     }
   } catch (error) {
+    if (sessionBeforeInitialization !== auth.sessionVersion) return false
     if (error.status !== 401) { auth.sessionMessage = error.message; return '/sesja' }
   }
   if (to.meta.requiresAuth && !auth.isAuthenticated) return '/login'
   if (!auth.isAuthenticated) return true
-  if (auth.user.passwordChangeRequired && to.path !== '/haslo') return '/haslo'
+  if (auth.user.passwordChangeRequired) return to.path === '/haslo' ? true : '/haslo'
+  if (auth.user.privacyAcknowledgementRequired && to.path !== '/ochrona-danych') return '/ochrona-danych'
+  if (!auth.user.privacyAcknowledgementRequired && to.path === '/ochrona-danych') return auth.home
   if (to.path === '/login' || !canVisit(auth.user, to)) return auth.home
   return true
 })

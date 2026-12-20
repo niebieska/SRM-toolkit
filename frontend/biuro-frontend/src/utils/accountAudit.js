@@ -6,12 +6,16 @@ export const eventLabels = { BOOTSTRAP_ADMIN: 'Utworzenie pierwszego administrat
   MFA_SETTING_CHANGED: 'Zmiana ustawienia MFA', MFA_ENROLLED: 'Skonfigurowanie MFA',
   MFA_SUCCEEDED: 'Potwierdzenie MFA', MFA_FAILED: 'Nieudane potwierdzenie MFA', MFA_PUK_USED: 'Użycie kodu odzyskiwania',
   MFA_ENROLLMENT_STARTED: 'Rozpoczęcie konfiguracji MFA', MFA_ENROLLMENT_RESET: 'Reset MFA',
-  MFA_DEVICE_TRUSTED: 'Zaufanie przeglądarki', MFA_TRUST_REVOKED: 'Unieważnienie zaufanych przeglądarek' }
+  MFA_DEVICE_TRUSTED: 'Zaufanie przeglądarki', MFA_TRUST_REVOKED: 'Unieważnienie zaufanych przeglądarek',
+  PRIVACY_POLICY_ACCEPTED: 'Potwierdzenie zasad ochrony danych osobowych' }
 export function formatAuditDate(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : auditDate.format(date)
 }
 export function auditActor(entry) {
+  if (entry.event === 'PRIVACY_POLICY_ACCEPTED' && entry.details?.actorDisplayName) {
+    return `${entry.details.actorDisplayName} (${entry.actorUsername || 'bez loginu'})`
+  }
   if (entry.actorUsername) return entry.actorUsername
   return ({
     MFA_DEVICE_TRUSTED: 'Przy logowaniu', MFA_ENROLLED: 'Podczas konfiguracji',
@@ -24,6 +28,7 @@ export function auditChanges(entry) {
   const before = entry.details?.before, after = entry.details?.after
   if (!before || !after) {
     const details = entry.details || {}
+    if (entry.event === 'PRIVACY_POLICY_ACCEPTED') return 'Użytkownik potwierdził zapoznanie się z Polityką prywatności oraz zobowiązał się do zachowania poufności danych uczestników, bezpiecznego korzystania z danych wyeksportowanych i niezwłocznego zgłaszania naruszeń ochrony danych.'
     if (entry.event === 'MFA_SETTING_CHANGED') return details.enabled ? 'MFA włączone' : 'MFA wyłączone'
     if (entry.event === 'MFA_DEVICE_TRUSTED') {
       const browserLabel = details.browser?.replace(/^Chrome(?= ·|$)/, 'Chromium')

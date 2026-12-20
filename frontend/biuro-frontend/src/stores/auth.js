@@ -21,9 +21,9 @@ export const useAuthStore = defineStore('auth', {
         try {
           if (!this.token) return
           if (tokenExpiry(this.token) <= Date.now()) { this.clear(); this.sessionMessage = 'Sesja wygasła. Zaloguj się ponownie.'; return }
-          const token = this.token
+          const token = this.token, sessionVersion = this.sessionVersion
           const user = await fetchProfile(token)
-          if (this.token === token) { this.user = user; this.sessionMessage = '' }
+          if (this.token === token && this.sessionVersion === sessionVersion) { this.user = user; this.sessionMessage = '' }
         } finally { this.initialized = true }
       })()
       initializations.set(this, initialization)

@@ -66,6 +66,24 @@ test('changing MFA on the current account ends the revoked session without refre
   assert.deepEqual(navigation, ['/login'])
 })
 
+test('account profile refresh ignores a response after the admin session changes', async () => {
+  const auth = useAuthStore(), navigation = []
+  let finish
+  globalThis.fetch = async url => url.endsWith('/api/auth/me')
+    ? new Promise(resolve => { finish = resolve })
+    : baseFetch(url)
+  mounted = await setupView('AccountsView', { replace: async path => navigation.push(path) }); await settle()
+  const v = mounted.view
+  const pending = v.refreshOwnProfile({ username: 'root', active: true, passwordChangeRequired: false })
+  const currentUser = { username: 'viewer', displayName: 'Viewer', passwordChangeRequired: false, roles: ['VIEWER'] }
+  auth.login({ token: 'admin-token', user: currentUser })
+  finish(json(user))
+  await pending
+  assert.equal(auth.user.username, 'viewer')
+  assert.deepEqual(auth.user.roles, ['VIEWER'])
+  assert.deepEqual(navigation, [])
+})
+
 test('creation prevents duplicate submits, sends fixed roles and clears temporary password on success', async () => {
   let finish, writes = 0, payload
   globalThis.fetch = async (url, options) => {

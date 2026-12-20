@@ -19,7 +19,8 @@ async function completeSignIn(response) {
   const differentUser = auth.login(response)
   pendingLogin.value = null
   recoveryCode.value = ''
-  if (differentUser || auth.user.passwordChangeRequired || !canVisit(auth.user, router.currentRoute.value))
+  if (differentUser || auth.user.passwordChangeRequired || auth.user.privacyAcknowledgementRequired
+      || !canVisit(auth.user, router.currentRoute.value))
     await router.replace(auth.home)
 }
 function checkExpiry() {
