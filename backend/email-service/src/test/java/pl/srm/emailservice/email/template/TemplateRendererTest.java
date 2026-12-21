@@ -138,18 +138,16 @@ class TemplateRendererTest {
     }
 
     @Test
-    void depositConfirmationRendersPaymentDetailsAndConfiguredFooter() {
+    void depositConfirmationOmitsPaymentDateAndAmountAndRendersConfiguredFooter() {
         String html = renderer.render("deposit-received", Map.of(
                 "registrationCode", "REG-P-T1-1",
-                "registeredName", "Anna Testowa",
-                "depositDate", "01.12.2026",
-                "depositAmount", "500 zł"));
+                "registeredName", "Anna Testowa"));
 
         assertTrue(html.contains("Potwierdzamy odnotowanie wpłaty zaliczki"));
         assertTrue(html.contains("Anna Testowa"));
         assertTrue(html.contains("REG-P-T1-1"));
-        assertTrue(html.contains("01.12.2026"));
-        assertTrue(html.contains("500 zł"));
+        assertFalse(html.contains("Data wpłaty:"));
+        assertFalse(html.contains("Odnotowana kwota:"));
         assertTrue(html.contains("Example Office"));
         assertTrue(html.contains("contact@example.test"));
         assertFalse(html.contains("602 439 696"));
