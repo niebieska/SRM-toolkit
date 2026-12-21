@@ -38,7 +38,7 @@ class DepositNotificationServiceTest {
     }
 
     @Test
-    void adultParticipantGetsConfirmationWithFormattedPaymentDetails() {
+    void adultParticipantGetsConfirmationWithoutPaymentDateOrAmount() {
         registration("PARTICIPANT", false, """
                 {"person":{"firstName":"Anna","lastName":"Testowa","contact":{"email":"anna@example.test"}}}
                 """);
@@ -47,10 +47,7 @@ class DepositNotificationServiceTest {
 
         ArgumentCaptor<Map<String, String>> variables = ArgumentCaptor.forClass(Map.class);
         verify(emailServiceClient).sendEmail(eq("anna@example.test"), eq("deposit-received"), variables.capture());
-        assertEquals(CODE, variables.getValue().get("registrationCode"));
-        assertEquals("Anna Testowa", variables.getValue().get("registeredName"));
-        assertEquals("01.12.2026", variables.getValue().get("depositDate"));
-        assertEquals("500 zł", variables.getValue().get("depositAmount"));
+        assertEquals(Map.of("registrationCode", CODE, "registeredName", "Anna Testowa"), variables.getValue());
     }
 
     @Test
